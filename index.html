@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SH LOVE STORY</title>
+  <style>
+    :root { --bg:#0f0a12; --card:#1a1120; --card2:#24172d; --accent:#ff4d8d; --text:#fff5f8; --muted:#b89eb0; --border:rgba(255,133,179,.2); --ok:#38d996; --danger:#ff5c77; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#28132b,var(--bg) 60%); color:var(--text); min-height:100dvh; display:flex; justify-content:center; }
+    .app { width:100%; max-width:460px; min-height:100dvh; background:rgba(20,12,26,.94); display:flex; flex-direction:column; border-left:1px solid var(--border); border-right:1px solid var(--border); }
+    header { padding:14px 16px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .logo { width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg,var(--accent),#9b2c6b); display:grid; place-items:center; font-weight:800; }
+    .title { font-weight:700; font-size:16px; }
+    .sub { font-size:11px; color:var(--muted); }
+    button, input { font:inherit; border-radius:12px; border:1px solid var(--border); outline:none; }
+    button { background:var(--accent); color:#fff; font-weight:600; padding:10px 14px; cursor:pointer; }
+    button.ghost { background:var(--card2); color:var(--text); }
+    button.danger { background:var(--danger); }
+    button.sm { padding:7px 10px; font-size:12px; border-radius:10px; }
+    input { background:var(--bg); color:var(--text); padding:11px 13px; width:100%; }
+    .screen { padding:16px; flex:1; display:flex; flex-direction:column; gap:12px; }
+    .hidden { display:none !important; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .row { display:flex; gap:8px; align-items:center; }
+    .empty { margin:auto 0; text-align:center; padding:36px 18px; color:var(--muted); border:1px dashed var(--border); border-radius:18px; }
+    .contact { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:14px; cursor:pointer; }
+    .chat-box { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:rgba(10,6,14,.55); border-radius:16px; border:1px solid var(--border); max-height:60dvh; }
+    .msg { max-width:80%; padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; }
+    .msg.me { align-self:flex-end; background:linear-gradient(135deg,var(--accent),#b83276); }
+    .msg.them { align-self:flex-start; background:var(--card2); border:1px solid var(--border); }
+    .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
+    .composer { display:flex; gap:6px; align-items:center; }
+    .call-modal { position:fixed; inset:0; background:rgba(8,4,12,.95); z-index:50; display:flex; flex-direction:column; padding:16px; gap:12px; }
+    .videos { flex:1; position:relative; border-radius:18px; overflow:hidden; background:#000; border:1px solid var(--border); }
+    video#remoteVideo { width:100%; height:100%; object-fit:cover; }
+    video#localVideo { position:absolute; right:12px; bottom:12px; width:110px; height:150px; object-fit:cover; border-radius:12px; border:2px solid #ff85b3; }
+    .status { font-size:12px; color:var(--ok); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">SH</div>
+      <div>
+        <div class="title">SH LOVE STORY</div>
+        <div class="sub" id="myPhoneLabel">লগইন করুন</div>
+      </div>
+    </div>
+    <div class="row" id="headerActions"></div>
+  </header>
+
+  <section class="screen" id="authScreen">
+    <div class="card">
+      <h3 style="margin:0 0 6px;">ফোন নম্বর দিয়ে অ্যাকাউন্ট</h3>
+      <p class="sub" style="margin:0 0 12px;">হোম স্ক্রিন শুরুতে খালি থাকবে। নম্বর দিয়ে Add করলে তবেই চ্যাট আইডি আসবে।</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <input id="authPhone" type="tel" placeholder="যেমন: 01712345678" />
+        <input id="authName" type="text" placeholder="আপনার নাম (ঐচ্ছিক)" />
+        <button id="loginBtn">প্রবেশ করুন</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen hidden" id="homeScreen">
+    <div class="card">
+      <div class="row">
+        <input id="addPhoneInput" type="tel" placeholder="যোগ করার ফোন নম্বর লিখুন" />
+        <button id="addContactBtn">Add</button>
+      </div>
+    </div>
+    <div id="contactsList" style="display:flex;flex-direction:column;gap:8px;flex:1;"></div>
+  </section>
+
+  <section class="screen hidden" id="chatScreen">
+    <div class="card row" style="justify-content:space-between;">
+      <div>
+        <div id="chatPeerTitle" style="font-weight:700;"></div>
+        <div class="status" id="callStatus">প্রস্তুত</div>
+      </div>
+      <div class="row">
+        <button class="ghost sm" id="audioCallBtn">Audio</button>
+        <button class="sm" id="videoCallBtn">Video</button>
+        <button class="ghost sm" id="backHomeBtn">ফিরে যান</button>
+      </div>
+    </div>
+    <div class="chat-box" id="messagesBox"></div>
+    <div class="composer">
+      <label class="ghost sm" style="padding:9px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;">
+        মিডিয়া
+        <input id="mediaInput" type="file" accept="image/*,video/*" class="hidden" />
+      </label>
+      <input id="msgInput" type="text" placeholder="SMS / মেসেজ লিখুন..." />
+      <button id="sendBtn" class="sm">পাঠান</button>
+    </div>
+  </section>
+</div>
+
+<div class="call-modal hidden" id="callModal">
+  <div class="row" style="justify-content:space-between;">
+    <div>
+      <div id="callPeerLabel" style="font-weight:700;">কল চলছে...</div>
+      <div class="sub" id="callStateText">কানেক্ট হচ্ছে</div>
+    </div>
+    <button class="danger sm" id="hangupBtn">কল কাটুন</button>
+  </div>
+  <div class="videos">
+    <video id="remoteVideo" autoplay playsinline></video>
+    <video id="localVideo" autoplay playsinline muted></video>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCNDtV1QmwVc7eWzMnJQUBUfQe6QUrZv5M",
+    authDomain: "sh-love-story.firebaseapp.com",
+    projectId: "sh-love-story",
+    storageBucket: "sh-love-story.firebasestorage.app",
+    messagingSenderId: "91923682641",
+    appId: "1:91923682641:web:e4a53c899c09231ac56f70",
+    measurementId: "G-K234FYJD5P"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const normPhone = (p) => (p || "").replace(/\D/g, "");
+  const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
+
+  let me = JSON.parse(localStorage.getItem("sh_me") || "null");
+  let activePeer = null, unsubMsgs = null, unsubCall = null, pc = null, localStream = null;
+  const $ = (id) => document.getElementById(id);
+
+  function showScreen(name) {
+    $("authScreen").classList.toggle("hidden", name !== "auth");
+    $("homeScreen").classList.toggle("hidden", name !== "home");
+    $("chatScreen").classList.toggle("hidden", name !== "chat");
+  }
+
+  function renderHeader() {
+    $("headerActions").innerHTML = "";
+    if (!me) { $("myPhoneLabel").textContent = "লগইন করুন"; return; }
+    $("myPhoneLabel").textContent = `${me.name || "User"} • ${me.phone}`;
+    const btn = document.createElement("button");
+    btn.className = "ghost sm"; btn.textContent = "লগআউট";
+    btn.onclick = () => { localStorage.removeItem("sh_me"); me = null; activePeer = null; showScreen("auth"); renderHeader(); };
+    $("headerActions").appendChild(btn);
+  }
+
+  async function loadContacts() {
+    const list = $("contactsList"); list.innerHTML = "";
+    const snap = await getDoc(doc(db, "users", me.phone));
+    const contacts = (snap.exists() && snap.data().contacts) || [];
+    if (!contacts.length) {
+      list.innerHTML = `<div class="empty">হোম স্ক্রিন খালি।<br/>উপরে নম্বর লিখে <b>Add</b> চাপলে চ্যাট আইডি আসবে।</div>`;
+      return;
+    }
+    contacts.forEach((phone) => {
+      const el = document.createElement("div");
+      el.className = "contact";
+      el.innerHTML = `<div><b>${phone}</b><div class="sub">ট্যাপ করে চ্যাট ও কল খুলুন</div></div><span>›</span>`;
+      el.onclick = () => openChat(phone);
+      list.appendChild(el);
+    });
+  }
+
+  $("loginBtn").onclick = async () => {
+    const phone = normPhone($("authPhone").value);
+    if (phone.length < 6) return alert("সঠিক ফোন নম্বর দিন।");
+    const name = $("authName").value.trim() || phone;
+    me = { phone, name }; localStorage.setItem("sh_me", JSON.stringify(me));
+    const ref = doc(db, "users", phone);
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, { phone, name, contacts: [], updatedAt: serverTimestamp() });
+    renderHeader(); showScreen("home"); loadContacts();
+  };
+
+  $("addContactBtn").onclick = async () => {
+    const target = normPhone($("addPhoneInput").value);
+    if (target.length < 6 || target === me.phone) return alert("অন্য একটি সঠিক নম্বর দিন।");
+    const ref = doc(db, "users", me.phone);
+    const snap = await getDoc(ref);
+    const existing = (snap.exists() && snap.data().contacts) || [];
+    if (!existing.includes(target)) await setDoc(ref, { phone: me.phone, name: me.name, contacts: [...existing, target] }, { merge: true });
+    $("addPhoneInput").value = ""; loadContacts();
+  };
+
+  function openChat(peerPhone) {
+    activePeer = peerPhone; $("chatPeerTitle").textContent = peerPhone; showScreen("chat");
+    const rid = roomIdFor(me.phone, peerPhone);
+    if (unsubMsgs) unsubMsgs();
+    unsubMsgs = onSnapshot(query(collection(db, "rooms", rid, "messages"), orderBy("createdAt", "asc")), (snap) => {
+      const box = $("messagesBox"); box.innerHTML = "";
+      snap.forEach((d) => {
+        const m = d.data();
+        const div = document.createElement("div");
+        div.className = `msg ${m.sender === me.phone ? "me" : "them"}`;
+        if (m.text) div.textContent = m.text;
+        if (m.mediaType === "image" && m.mediaData) { const img = document.createElement("img"); img.src = m.mediaData; div.appendChild(img); }
+        if (m.mediaType === "video" && m.mediaData) { const vid = document.createElement("video"); vid.src = m.mediaData; vid.controls = true; div.appendChild(vid); }
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+    });
+    listenForCalls(rid);
+  }
+
+  $("backHomeBtn").onclick = () => { if (unsubMsgs) unsubMsgs(); activePeer = null; showScreen("home"); loadContacts(); };
+
+  async function sendMessage({ text = "", mediaType = null, mediaData = null }) {
+    if (!activePeer) return;
+    await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), {
+      sender: me.phone, to: activePeer, text, mediaType, mediaData, createdAt: serverTimestamp()
+    });
+  }
+
+  $("sendBtn").onclick = async () => { const t = $("msgInput").value.trim(); if (!t) return; $("msgInput").value = ""; await sendMessage({ text: t }); };
+
+  $("mediaInput").onchange = (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    if (file.size > 900 * 1024) return alert("৯০০ KB-এর নিচের ছবি/শর্ট ভিডিও দ্রুত যাবে।");
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const isVid = file.type.startsWith("video/");
+      await sendMessage({ text: isVid ? "শর্ট ভিডিও" : "ছবি", mediaType: isVid ? "video" : "image", mediaData: reader.result });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+  async function startCall(withVideo) {
+    if (!activePeer) return;
+    const callDoc = doc(db, "calls", roomIdFor(me.phone, activePeer));
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    $("localVideo").srcObject = localStream; $("callModal").classList.remove("hidden");
+    $("callPeerLabel").textContent = `${activePeer} (${withVideo ? "Video" : "Audio"})`;
+    pc = new RTCPeerConnection(rtcConfig);
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    pc.ontrack = (ev) => { $("remoteVideo").srcObject = ev.streams[0]; };
+    pc.onicecandidate = (ev) => { if (ev.candidate) addDoc(collection(callDoc, "callerCandidates"), ev.candidate.toJSON()); };
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    await setDoc(callDoc, { caller: me.phone, callee: activePeer, withVideo, offer: { type: offer.type, sdp: offer.sdp }, status: "calling" });
+  }
+
+  function listenForCalls(rid) {
+    if (unsubCall) unsubCall();
+    const callDoc = doc(db, "calls", rid);
+    unsubCall = onSnapshot(callDoc, async (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (data.status === "calling" && data.callee === me.phone && !pc) {
+        if (!confirm(`${data.caller} থেকে ${data.withVideo ? "ভিডিও" : "অডিও"} কল আসছে। ধরবেন?`)) return;
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!data.withVideo });
+        $("localVideo").srcObject = localStream; $("callModal").classList.remove("hidden");
+        $("callPeerLabel").textContent = `${data.caller} (Connected)`;
+        pc = new RTCPeerConnection(rtcConfig);
+        localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+        pc.ontrack = (ev) => { $("remoteVideo").srcObject = ev.streams[0]; };
+        pc.onicecandidate = (ev) => { if (ev.candidate) addDoc(collection(callDoc, "calleeCandidates"), ev.candidate.toJSON()); };
+        await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+        await setDoc(callDoc, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" }, { merge: true });
+      }
+      if (data.answer && pc && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        $("callStateText").textContent = "কানেক্টেড";
+      }
+    });
+  }
+
+  $("audioCallBtn").onclick = () => startCall(false);
+  $("videoCallBtn").onclick = () => startCall(true);
+  $("hangupBtn").onclick = () => {
+    if (pc) { pc.close(); pc = null; }
+    if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    $("callModal").classList.add("hidden");
+  };
+
+  renderHeader();
+  if (me) { showScreen("home"); loadContacts(); } else { showScreen("auth"); }
+</script>
+</body>
+</html>
