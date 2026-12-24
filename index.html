@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+X<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -135,6 +135,7 @@
     <div>
       <div id="callPeerLabel" style="font-weight:700;">Calling...</div>
       <div class="sub" id="callStateText">Connecting</div>
+      <div class="sub" id="iceDiagText">ICE: waiting</div>
     </div>
     <div class="row">
       <button class="ghost sm" id="toggleMuteBtn">Mute</button>
@@ -231,7 +232,7 @@
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
   let pendingIncomingCall = null;
   let dismissedCallIds = new Set();
-  let isMuted = false, isCamOff = false;
+  let isMuted = false, isCamOff = false, selectedIceType = "none";
 
   let ringCtx = null, ringInterval = null;
   function startRingtone() {
@@ -582,23 +583,22 @@
   }
 
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
-    remoteDescSet = false; pendingCandidates = [];
+    remoteDescSet = false; pendingCandidates = []; selectedIceType = "none";
     remoteStream = new MediaStream();
     $("remoteVideo").srcObject = remoteStream;
     $("remoteAudio").srcObject = remoteStream;
+    if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking";
 
     pc = new RTCPeerConnection(rtcConfig);
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
 
     pc.ontrack = (ev) => {
-      if (ev.track && !remoteStream.getTracks().some((t) => t.id === ev.track.id)) {
-        remoteStream.addTrack(ev.track);
-      }
-      if (ev.streams && ev.streams[0]) {
-        ev.streams[0].getTracks().forEach((t) => {
-          if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t);
-        });
-      }
+      const stream = (ev.streams && ev.streams[0]) || remoteStream;
+      stream.getTracks().forEach((t) => {
+        if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t);
+      });
+      $("remoteVideo").srcObject = remoteStream;
+      $("remoteAudio").srcObject = remoteStream;
       $("remoteVideo").muted = false;
       $("remoteAudio").muted = false;
       $("remoteVideo").play().catch(() => {});
@@ -606,13 +606,25 @@
       $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
     };
 
-    pc.oniceconnectionstatechange = () => {
+    pc.oniceconnectionstatechange = async () => {
       const st = pc?.iceConnectionState;
       if (st === "connected" || st === "completed") {
+        try {
+          const stats = await pc.getStats();
+          stats.forEach((report) => {
+            if (report.type === "candidate-pair" && report.state === "succeeded" && report.nominated) {
+              const localCand = stats.get(report.localCandidateId);
+              if (localCand?.candidateType) selectedIceType = localCand.candidateType;
+            }
+          });
+        } catch (_) {}
+        if ($("iceDiagText")) $("iceDiagText").textContent = `Path: ${selectedIceType}`;
         $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
       } else if (st === "checking") {
+        if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking";
         $("callStateText").textContent = "Checking network path...";
       } else if (st === "failed" || st === "disconnected") {
+        if ($("iceDiagText")) $("iceDiagText").textContent = "Path: blocked (TURN needed)";
         $("callStateText").textContent = HAS_TURN
           ? "Network blocked — retrying..."
           : "Missing TURN! Add TURN_USERNAME & TURN_PASSWORD for mobile data";
@@ -620,7 +632,11 @@
     };
 
     pc.onicecandidate = (ev) => {
-      if (ev.candidate) addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON());
+      if (ev.candidate) {
+        addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON()).catch(() => {
+          if ($("iceDiagText")) $("iceDiagText").textContent = "Firestore ICE write blocked";
+        });
+      }
     };
   }
 
@@ -762,6 +778,7 @@
     remoteDescSet = false; pendingCandidates = [];
     $("remoteVideo").srcObject = null; $("localVideo").srcObject = null; $("remoteAudio").srcObject = null;
     $("callStateText").textContent = "Connecting";
+    if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: waiting";
     $("callModal").classList.add("hidden");
   }
 
