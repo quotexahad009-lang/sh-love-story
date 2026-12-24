@@ -83,15 +83,15 @@
         <div class="status" id="callStatus">প্রস্তুত</div>
       </div>
       <div class="row">
-        <button class="ghost sm" id="audioCallBtn">Audio</button>
-        <button class="sm" id="videoCallBtn">Video</button>
+        <button class="ghost sm" id="audioCallBtn">Audio Call</button>
+        <button class="sm" id="videoCallBtn">Video Call</button>
         <button class="ghost sm" id="backHomeBtn">ফিরে যান</button>
       </div>
     </div>
     <div class="chat-box" id="messagesBox"></div>
     <div class="composer">
       <label class="ghost sm" style="padding:9px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;">
-        মিডিয়া
+        HD মিডিয়া
         <input id="mediaInput" type="file" accept="image/*,video/*" class="hidden" />
       </label>
       <input id="msgInput" type="text" placeholder="SMS / মেসেজ লিখুন..." />
@@ -118,6 +118,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
   import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+  import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCNDtV1QmwVc7eWzMnJQUBUfQe6QUrZv5M",
@@ -133,6 +134,7 @@
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const rtdb = getDatabase(app);
+  const storage = getStorage(app);
 
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
@@ -141,7 +143,7 @@
   let me = JSON.parse(localStorage.getItem("sh_me") || "null");
   let activePeer = null, activeRoomId = null;
   let unsubMsgs = null, unsubCall = null, unsubPeerStatus = null, unsubCandidates = null;
-  let pc = null, localStream = null, isCallerRole = false, addedCandidates = 0;
+  let pc = null, localStream = null, remoteDescSet = false, pendingCandidates = [];
 
   function formatLastSeen(ts) {
     if (!ts) return "Offline";
@@ -157,30 +159,17 @@
     if (!p) return;
     const statusRef = ref(rtdb, `status/${p}`);
     const connectedRef = ref(rtdb, ".info/connected");
-
     onValue(connectedRef, (snap) => {
       if (snap.val() === false) return;
-      onDisconnect(statusRef).set({
-        online: false,
-        lastSeen: rtdbTimestamp()
-      }).then(() => {
-        set(statusRef, {
-          online: true,
-          lastSeen: rtdbTimestamp()
-        });
-      });
+      onDisconnect(statusRef).set({ online: false, lastSeen: rtdbTimestamp() })
+        .then(() => set(statusRef, { online: true, lastSeen: rtdbTimestamp() }));
     });
   }
 
   async function setOfflineNow(userPhone) {
     const p = normPhone(userPhone);
     if (!p) return;
-    try {
-      await set(ref(rtdb, `status/${p}`), {
-        online: false,
-        lastSeen: rtdbTimestamp()
-      });
-    } catch (_) {}
+    try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {}
   }
 
   function watchPeerPresence(targetPhone) {
@@ -188,21 +177,11 @@
     const p = normPhone(targetPhone);
     const el = $("callStatus");
     if (!p || !el) return;
-
     unsubPeerStatus = onValue(ref(rtdb, `status/${p}`), (snap) => {
       const d = snap.val();
-      if (!d) {
-        el.textContent = "Offline";
-        el.classList.add("offline");
-        return;
-      }
-      if (d.online) {
-        el.textContent = "Online";
-        el.classList.remove("offline");
-      } else {
-        el.textContent = formatLastSeen(d.lastSeen);
-        el.classList.add("offline");
-      }
+      if (!d) { el.textContent = "Offline"; el.classList.add("offline"); return; }
+      el.textContent = d.online ? "Online" : formatLastSeen(d.lastSeen);
+      el.classList.toggle("offline", !d.online);
     });
   }
 
@@ -220,8 +199,7 @@
     btn.className = "ghost sm"; btn.textContent = "লগআউট";
     btn.onclick = async () => {
       await setOfflineNow(me.phone);
-      localStorage.removeItem("sh_me");
-      me = null; activePeer = null;
+      localStorage.removeItem("sh_me"); me = null; activePeer = null;
       if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
       showScreen("auth"); renderHeader();
     };
@@ -236,28 +214,15 @@
       list.innerHTML = `<div class="empty">হোম স্ক্রিন খালি।<br/>উপরে নম্বর লিখে <b>Add</b> চাপলে চ্যাট আইডি আসবে।</div>`;
       return;
     }
-
     for (const phone of contacts) {
       const pSnap = await getDoc(doc(db, "users", phone));
       const profile = pSnap.exists() ? pSnap.data() : { phone, name: phone };
       const displayName = profile.name || phone;
-      const initial = displayName.slice(0, 2).toUpperCase();
-
       const el = document.createElement("div");
       el.className = "contact";
-      el.innerHTML = `
-        <div class="row" style="gap:10px;">
-          <div class="avatar">${initial}</div>
-          <div>
-            <b>${displayName}</b>
-            <div class="sub">${phone} • <span id="listStatus_${phone}">চেক হচ্ছে...</span></div>
-          </div>
-        </div>
-        <span>›</span>
-      `;
+      el.innerHTML = `<div class="row" style="gap:10px;"><div class="avatar">${displayName.slice(0,2).toUpperCase()}</div><div><b>${displayName}</b><div class="sub">${phone} • <span id="listStatus_${phone}">চেক হচ্ছে...</span></div></div></div><span>›</span>`;
       el.onclick = () => openChat(phone, displayName);
       list.appendChild(el);
-
       onValue(ref(rtdb, `status/${normPhone(phone)}`), (st) => {
         const span = document.getElementById(`listStatus_${phone}`);
         if (!span) return;
@@ -271,12 +236,9 @@
     const phone = normPhone($("authPhone").value);
     if (phone.length < 6) return alert("সঠিক ফোন নম্বর দিন।");
     const name = $("authName").value.trim() || phone;
-    me = { phone, name };
-    localStorage.setItem("sh_me", JSON.stringify(me));
-    const userRef = doc(db, "users", phone);
-    await setDoc(userRef, { phone, name, updatedAt: serverTimestamp() }, { merge: true });
-    startPresence(phone);
-    renderHeader(); showScreen("home"); loadContacts();
+    me = { phone, name }; localStorage.setItem("sh_me", JSON.stringify(me));
+    await setDoc(doc(db, "users", phone), { phone, name, updatedAt: serverTimestamp() }, { merge: true });
+    startPresence(phone); renderHeader(); showScreen("home"); loadContacts();
   };
 
   $("addContactBtn").onclick = async () => {
@@ -285,11 +247,8 @@
     const refDoc = doc(db, "users", me.phone);
     const snap = await getDoc(refDoc);
     const existing = (snap.exists() && snap.data().contacts) || [];
-    if (!existing.includes(target)) {
-      await setDoc(refDoc, { phone: me.phone, name: me.name, contacts: [...existing, target] }, { merge: true });
-    }
-    $("addPhoneInput").value = "";
-    loadContacts();
+    if (!existing.includes(target)) await setDoc(refDoc, { phone: me.phone, name: me.name, contacts: [...existing, target] }, { merge: true });
+    $("addPhoneInput").value = ""; loadContacts();
   };
 
   async function openChat(peerPhone, peerName = "") {
@@ -297,9 +256,7 @@
     const pSnap = await getDoc(doc(db, "users", peerPhone));
     const title = (pSnap.exists() && pSnap.data().name) || peerName || peerPhone;
     $("chatPeerTitle").textContent = `${title} (${peerPhone})`;
-    showScreen("chat");
-    watchPeerPresence(peerPhone);
-
+    showScreen("chat"); watchPeerPresence(peerPhone);
     const rid = roomIdFor(me.phone, peerPhone);
     activeRoomId = rid;
     if (unsubMsgs) unsubMsgs();
@@ -310,8 +267,9 @@
         const div = document.createElement("div");
         div.className = `msg ${m.sender === me.phone ? "me" : "them"}`;
         if (m.text) div.textContent = m.text;
-        if (m.mediaType === "image" && m.mediaData) { const img = document.createElement("img"); img.src = m.mediaData; div.appendChild(img); }
-        if (m.mediaType === "video" && m.mediaData) { const vid = document.createElement("video"); vid.src = m.mediaData; vid.controls = true; div.appendChild(vid); }
+        const src = m.mediaUrl || m.mediaData;
+        if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
+        if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
         box.appendChild(div);
       });
       box.scrollTop = box.scrollHeight;
@@ -325,74 +283,107 @@
     activePeer = null; showScreen("home"); loadContacts();
   };
 
-  async function sendMessage({ text = "", mediaType = null, mediaData = null }) {
+  async function sendMessage({ text = "", mediaType = null, mediaUrl = null, mediaData = null }) {
     if (!activePeer) return;
     await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), {
-      sender: me.phone, to: activePeer, text, mediaType, mediaData, createdAt: serverTimestamp()
+      sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData, createdAt: serverTimestamp()
     });
   }
 
   $("sendBtn").onclick = async () => {
-    const t = $("msgInput").value.trim();
-    if (!t) return;
-    $("msgInput").value = "";
-    await sendMessage({ text: t });
+    const t = $("msgInput").value.trim(); if (!t) return;
+    $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
-  $("mediaInput").onchange = (e) => {
-    const file = e.target.files?.[0]; if (!file) return;
-    if (file.size > 900 * 1024) return alert("৯০০ KB-এর নিচের ছবি/শর্ট ভিডিও দ্রুত যাবে।");
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const isVid = file.type.startsWith("video/");
-      await sendMessage({ text: isVid ? "শর্ট ভিডিও" : "ছবি", mediaType: isVid ? "video" : "image", mediaData: reader.result });
-    };
-    reader.readAsDataURL(file);
+  $("mediaInput").onchange = async (e) => {
+    const file = e.target.files?.[0]; if (!file || !activePeer) return;
+    const isVid = file.type.startsWith("video/");
+    if (file.size > 80 * 1024 * 1024) return alert("৮০ MB-এর নিচের HD ছবি/ভিডিও দিন।");
+    $("callStatus").textContent = "HD মিডিয়া আপলোড হচ্ছে...";
+    try {
+      const rid = roomIdFor(me.phone, activePeer);
+      const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const fileRef = storageRef(storage, `rooms/${rid}/${safeName}`);
+      await uploadBytes(fileRef, file, { contentType: file.type });
+      const url = await getDownloadURL(fileRef);
+      await sendMessage({ text: isVid ? "HD ভিডিও" : "HD ছবি", mediaType: isVid ? "video" : "image", mediaUrl: url });
+      watchPeerPresence(activePeer);
+    } catch (err) {
+      alert("Storage আপলোড হয়নি—Firebase Storage চালু আছে কি না দেখুন।");
+      watchPeerPresence(activePeer);
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
+  function attachPeerConnection(callDoc, withVideo, candidateColName) {
+    remoteDescSet = false;
+    pendingCandidates = [];
+    pc = new RTCPeerConnection(rtcConfig);
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    pc.ontrack = (ev) => {
+      const remoteEl = $("remoteVideo");
+      if (ev.streams && ev.streams[0]) {
+        remoteEl.srcObject = ev.streams[0];
+        remoteEl.play().catch(() => {});
+      }
+      $("callStateText").textContent = withVideo ? "Video Call কানেক্টেড" : "Audio Call কানেক্টেড";
+    };
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON());
+    };
+  }
+
   function listenRemoteCandidates(callDoc, subColName) {
     if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
-    addedCandidates = 0;
-    unsubCandidates = onSnapshot(collection(callDoc, subColName), (snap) => {
-      snap.docChanges().forEach(async (chg) => {
-        if (chg.type === "added" && pc) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(chg.doc.data()));
-            addedCandidates++;
-          } catch (_) {}
+    const seen = new Set();
+    unsubCandidates = onSnapshot(collection(callDoc, subColName), async (snap) => {
+      for (const d of snap.docs) {
+        if (seen.has(d.id)) continue;
+        seen.add(d.id);
+        const cand = new RTCIceCandidate(d.data());
+        if (remoteDescSet && pc) {
+          try { await pc.addIceCandidate(cand); } catch (_) {}
+        } else {
+          pendingCandidates.push(cand);
         }
-      });
+      }
     });
+  }
+
+  async function flushPendingCandidates() {
+    if (!pc) return;
+    for (const cand of pendingCandidates) {
+      try { await pc.addIceCandidate(cand); } catch (_) {}
+    }
+    pendingCandidates = [];
   }
 
   async function startCall(withVideo) {
     if (!activePeer) return;
-    isCallerRole = true;
     const rid = roomIdFor(me.phone, activePeer);
     activeRoomId = rid;
     const callDoc = doc(db, "calls", rid);
-    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo });
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+      });
+    } catch (_) {
+      return alert("ক্যামেরা বা মাইক্রোফোন পারমিশন দিন।");
+    }
     $("localVideo").srcObject = localStream;
+    $("localVideo").classList.toggle("hidden", !withVideo);
     $("callModal").classList.remove("hidden");
-    $("callPeerLabel").textContent = `${activePeer} (${withVideo ? "Video" : "Audio"})`;
+    $("callPeerLabel").textContent = `${activePeer} • ${withVideo ? "Video Call" : "Audio Call"}`;
     $("callStateText").textContent = "রিং হচ্ছে...";
 
-    pc = new RTCPeerConnection(rtcConfig);
-    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-    pc.ontrack = (ev) => { $("remoteVideo").srcObject = ev.streams[0]; };
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate) addDoc(collection(callDoc, "callerCandidates"), ev.candidate.toJSON());
-    };
-
+    attachPeerConnection(callDoc, withVideo, "callerCandidates");
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await setDoc(callDoc, {
-      caller: me.phone, callee: activePeer, withVideo,
-      offer: { type: offer.type, sdp: offer.sdp },
-      answer: null, status: "calling"
-    });
+    await setDoc(callDoc, { caller: me.phone, callee: activePeer, withVideo, offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling" });
     listenRemoteCandidates(callDoc, "calleeCandidates");
   }
 
@@ -402,38 +393,40 @@
     unsubCall = onSnapshot(callDoc, async (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
-
-      if (data.status === "ended") {
-        cleanupCallUI();
-        return;
-      }
+      if (data.status === "ended") { cleanupCallUI(); return; }
 
       if (data.status === "calling" && data.callee === me.phone && !pc) {
-        if (!confirm(`${data.caller} থেকে ${data.withVideo ? "ভিডিও" : "অডিও"} কল আসছে। ধরবেন?`)) return;
-        isCallerRole = false;
+        const label = data.withVideo ? "Video Call" : "Audio Call";
+        if (!confirm(`${data.caller} থেকে ${label} আসছে। ধরবেন?`)) return;
         activeRoomId = rid;
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!data.withVideo });
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: data.withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+          });
+        } catch (_) {
+          return alert("ক্যামেরা বা মাইক্রোফোন পারমিশন দিন।");
+        }
         $("localVideo").srcObject = localStream;
+        $("localVideo").classList.toggle("hidden", !data.withVideo);
         $("callModal").classList.remove("hidden");
-        $("callPeerLabel").textContent = `${data.caller} (Connected)`;
+        $("callPeerLabel").textContent = `${data.caller} • ${label}`;
         $("callStateText").textContent = "কানেক্ট হচ্ছে...";
 
-        pc = new RTCPeerConnection(rtcConfig);
-        localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-        pc.ontrack = (ev) => { $("remoteVideo").srcObject = ev.streams[0]; };
-        pc.onicecandidate = (ev) => {
-          if (ev.candidate) addDoc(collection(callDoc, "calleeCandidates"), ev.candidate.toJSON());
-        };
-
+        attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
         await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+        remoteDescSet = true;
+        await flushPendingCandidates();
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await setDoc(callDoc, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" }, { merge: true });
         listenRemoteCandidates(callDoc, "callerCandidates");
       }
 
-      if (data.answer && pc && !pc.currentRemoteDescription) {
+      if (data.answer && pc && !remoteDescSet) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        remoteDescSet = true;
+        await flushPendingCandidates();
         $("callStateText").textContent = "কানেক্টেড";
       }
     });
@@ -443,11 +436,10 @@
     if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
     if (pc) { pc.close(); pc = null; }
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-    $("remoteVideo").srcObject = null;
-    $("localVideo").srcObject = null;
+    remoteDescSet = false; pendingCandidates = [];
+    $("remoteVideo").srcObject = null; $("localVideo").srcObject = null;
     $("callStateText").textContent = "কানেক্ট হচ্ছে";
     $("callModal").classList.add("hidden");
-    isCallerRole = false;
   }
 
   $("audioCallBtn").onclick = () => startCall(false);
@@ -455,19 +447,11 @@
   $("hangupBtn").onclick = async () => {
     const rid = activeRoomId || (me && activePeer ? roomIdFor(me.phone, activePeer) : null);
     cleanupCallUI();
-    if (rid) {
-      try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {}
-    }
+    if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
   };
 
   renderHeader();
-  if (me) {
-    startPresence(me.phone);
-    showScreen("home");
-    loadContacts();
-  } else {
-    showScreen("auth");
-  }
+  if (me) { startPresence(me.phone); showScreen("home"); loadContacts(); } else { showScreen("auth"); }
 </script>
 </body>
 </html>
