@@ -30,11 +30,20 @@
     .contact { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:14px; cursor:pointer; gap:10px; }
     .avatar { width:40px; height:40px; border-radius:12px; background:var(--card2); border:1px solid var(--border); display:grid; place-items:center; font-weight:700; color:var(--accent); flex-shrink:0; }
     .chat-box { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:rgba(10,6,14,.55); border-radius:16px; border:1px solid var(--border); max-height:56dvh; }
-    .msg { max-width:80%; padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; }
-    .msg.me { align-self:flex-end; background:linear-gradient(135deg,var(--accent),#b83276); }
-    .msg.them { align-self:flex-start; background:var(--card2); border:1px solid var(--border); }
+    .msg-wrap { display:flex; flex-direction:column; gap:3px; max-width:82%; }
+    .msg-wrap.me { align-self:flex-end; align-items:flex-end; }
+    .msg-wrap.them { align-self:flex-start; align-items:flex-start; }
+    .msg { padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; width:fit-content; max-width:100%; }
+    .msg.me { background:linear-gradient(135deg,var(--accent),#b83276); }
+    .msg.them { background:var(--card2); border:1px solid var(--border); }
+    .msg.deleted { font-style:italic; opacity:.75; background:rgba(255,255,255,.06); border:1px dashed var(--border); }
     .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
-    .composer { display:flex; gap:6px; align-items:center; }
+    .msg audio { width:220px; max-width:100%; margin-top:6px; display:block; }
+    .msg-actions { display:flex; gap:6px; font-size:11px; }
+    .msg-actions button { padding:2px 7px; font-size:10px; border-radius:8px; background:rgba(255,255,255,.08); color:var(--muted); }
+    .composer { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .voice-btn.recording { background:var(--danger); animation:pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.06);} }
     .emoji-panel { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:10px; display:flex; flex-direction:column; gap:8px; }
     .emoji-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
     .emoji-tab { padding:5px 9px; font-size:12px; border-radius:999px; background:var(--card2); color:var(--text); border:1px solid var(--border); white-space:nowrap; }
@@ -123,6 +132,7 @@
 
     <div class="composer">
       <button type="button" class="ghost sm" id="emojiToggleBtn" title="Emojis">😊</button>
+      <button type="button" class="ghost sm voice-btn" id="voiceBtn" title="Record Voice">🎤 Voice</button>
       <label class="ghost sm" style="padding:9px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;">
         HD Media
         <input id="mediaInput" type="file" accept="image/*,video/*" class="hidden" />
@@ -194,7 +204,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  import { getFirestore, doc, setDoc, updateDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
   const firebaseConfig = {
@@ -208,7 +218,7 @@
     measurementId: "G-K234FYJD5P"
   };
 
-  // 1) Cloudinary unsigned upload config (free HD photo/video)
+  // 1) Cloudinary unsigned upload config (free HD photo/video/voice)
   const CLOUD_NAME = "YOUR_CLOUD_NAME";
   const UPLOAD_PRESET = "sh_unsigned";
 
@@ -268,7 +278,7 @@
   $("emojiToggleBtn").onclick = () => $("emojiPanel").classList.toggle("hidden");
 
   let me = JSON.parse(localStorage.getItem("sh_me") || "null");
-  let activePeer = null, activeRoomId = null, cachedContacts = [];
+  let activePeer = null, activePeerName = "", activeRoomId = null, cachedContacts = [];
   let unsubMsgs = null, unsubPeerStatus = null, unsubCandidates = null;
   let globalCallUnsubs = new Map();
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
@@ -277,6 +287,22 @@
   let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none";
   let isSwapped = false;
   let callTimerInterval = null, callSeconds = 0;
+
+  // Voice recording state
+  let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
+
+  function getPeerLabel(phone) {
+    const p = normPhone(phone);
+    if (activePeer && normPhone(activePeer) === p && activePeerName) return activePeerName;
+    const found = cachedContacts.find((c) => normPhone(c.phone) === p);
+    return found?.displayName || p || "SH";
+  }
+
+  function avatarLettersFor(label) {
+    const clean = (label || "").replace(/\D/g, "").length === (label || "").length ? "" : (label || "").trim();
+    if (clean) return clean.slice(0, 2).toUpperCase();
+    return "SH";
+  }
 
   function formatDuration(sec) {
     const m = Math.floor(sec / 60);
@@ -410,9 +436,10 @@
       if (data.status === "calling" && data.callee === me.phone && !pc) {
         if (cid && dismissedCallIds.has(cid)) return;
         const label = data.withVideo ? "Video Call" : "Audio Call";
+        const callerName = getPeerLabel(data.caller);
         pendingIncomingCall = { rid, data };
         $("incomingTitle").textContent = `Incoming ${label}`;
-        $("incomingSub").textContent = `From ${data.caller} • Ringing`;
+        $("incomingSub").textContent = `From ${callerName} (${data.caller}) • Ringing`;
         $("incomingBanner").classList.remove("hidden");
         startRingtone();
         return;
@@ -438,7 +465,7 @@
       stopRingtone();
       clearGlobalCallListeners();
       await setOfflineNow(me.phone);
-      localStorage.removeItem("sh_me"); me = null; activePeer = null;
+      localStorage.removeItem("sh_me"); me = null; activePeer = null; activePeerName = "";
       if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
       showScreen("auth"); renderHeader();
     };
@@ -522,10 +549,36 @@
     loadContacts();
   };
 
+  async function deleteMessageForMe(rid, msgId) {
+    try {
+      await setDoc(doc(db, "rooms", rid, "messages", msgId), {
+        deletedFor: { [me.phone]: true }
+      }, { merge: true });
+    } catch (_) {
+      alert("Could not delete for you.");
+    }
+  }
+
+  async function deleteMessageForEveryone(rid, msgId, sender) {
+    if (sender !== me.phone) return alert("You can only unsend your own messages.");
+    try {
+      await updateDoc(doc(db, "rooms", rid, "messages", msgId), {
+        deletedForEveryone: true,
+        text: "",
+        mediaType: null,
+        mediaUrl: null,
+        mediaData: null,
+        deletedAt: serverTimestamp()
+      });
+    } catch (_) {
+      alert("Could not delete for everyone.");
+    }
+  }
+
   async function openChat(peerPhone, peerName = "") {
     activePeer = peerPhone;
-    const title = peerName || peerPhone;
-    $("chatPeerTitle").textContent = `${title} (${peerPhone})`;
+    activePeerName = peerName || getPeerLabel(peerPhone);
+    $("chatPeerTitle").textContent = `${activePeerName} (${peerPhone})`;
     showScreen("chat"); watchPeerPresence(peerPhone);
     const rid = roomIdFor(me.phone, peerPhone);
     activeRoomId = rid;
@@ -535,13 +588,46 @@
       const box = $("messagesBox"); box.innerHTML = "";
       snap.forEach((d) => {
         const m = d.data();
+        const isMe = m.sender === me.phone;
+        if (m.deletedFor && m.deletedFor[me.phone]) return;
+
+        const wrap = document.createElement("div");
+        wrap.className = `msg-wrap ${isMe ? "me" : "them"}`;
+
         const div = document.createElement("div");
-        div.className = `msg ${m.sender === me.phone ? "me" : "them"}`;
+        if (m.deletedForEveryone) {
+          div.className = `msg deleted`;
+          div.textContent = isMe ? "You unsent a message" : "This message was unsent";
+          wrap.appendChild(div);
+          box.appendChild(wrap);
+          return;
+        }
+
+        div.className = `msg ${isMe ? "me" : "them"}`;
         if (m.text) div.textContent = m.text;
         const src = m.mediaUrl || m.mediaData;
         if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
         if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
-        box.appendChild(div);
+        if (m.mediaType === "audio" && src) { const aud = document.createElement("audio"); aud.src = src; aud.controls = true; aud.preload = "metadata"; div.appendChild(aud); }
+        wrap.appendChild(div);
+
+        const actions = document.createElement("div");
+        actions.className = "msg-actions";
+        const delMeBtn = document.createElement("button");
+        delMeBtn.type = "button";
+        delMeBtn.textContent = "Delete for me";
+        delMeBtn.onclick = () => deleteMessageForMe(rid, d.id);
+        actions.appendChild(delMeBtn);
+
+        if (isMe) {
+          const delAllBtn = document.createElement("button");
+          delAllBtn.type = "button";
+          delAllBtn.textContent = "Delete for everyone";
+          delAllBtn.onclick = () => deleteMessageForEveryone(rid, d.id, m.sender);
+          actions.appendChild(delAllBtn);
+        }
+        wrap.appendChild(actions);
+        box.appendChild(wrap);
       });
       box.scrollTop = box.scrollHeight;
     });
@@ -551,13 +637,14 @@
     if (unsubMsgs) unsubMsgs();
     if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
     $("emojiPanel").classList.add("hidden");
-    activePeer = null; showScreen("home"); loadContacts();
+    activePeer = null; activePeerName = ""; showScreen("home"); loadContacts();
   };
 
   async function sendMessage({ text = "", mediaType = null, mediaUrl = null, mediaData = null }) {
     if (!activePeer) return;
     await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), {
-      sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData, createdAt: serverTimestamp()
+      sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData,
+      deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp()
     });
   }
 
@@ -566,7 +653,7 @@
     $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
-  function uploadWithProgress(endpoint, formData, onProgress) {
+  function uploadWithProgress(endpoint, formData, onProgress, resourceType = "auto") {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint);
@@ -586,6 +673,58 @@
       xhr.send(formData);
     });
   }
+
+  $("voiceBtn").onclick = async () => {
+    if (!activePeer) return;
+    if (!isRecordingVoice) {
+      try {
+        voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceChunks = [];
+        mediaRecorder = new MediaRecorder(voiceStream);
+        mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) voiceChunks.push(ev.data); };
+        mediaRecorder.onstop = async () => {
+          const blob = new Blob(voiceChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          if (voiceStream) { voiceStream.getTracks().forEach((t) => t.stop()); voiceStream = null; }
+          if (blob.size < 400) return;
+
+          if (CLOUD_NAME !== "YOUR_CLOUD_NAME") {
+            $("callStatus").textContent = "Sending voice... 0%";
+            try {
+              const fd = new FormData();
+              fd.append("file", blob, "voice.webm");
+              fd.append("upload_preset", UPLOAD_PRESET);
+              const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`;
+              const data = await uploadWithProgress(endpoint, fd, (pct) => {
+                $("callStatus").textContent = `Sending voice... ${pct}%`;
+              });
+              await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: data.secure_url });
+            } catch (_) {
+              alert("Voice upload failed. Check Cloudinary config.");
+            } finally {
+              watchPeerPresence(activePeer);
+            }
+          } else {
+            const reader = new FileReader();
+            reader.onload = async () => {
+              await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: reader.result });
+            };
+            reader.readAsDataURL(blob);
+          }
+        };
+        mediaRecorder.start();
+        isRecordingVoice = true;
+        $("voiceBtn").classList.add("recording");
+        $("voiceBtn").textContent = "⏹ Stop";
+      } catch (_) {
+        alert("Microphone permission denied.");
+      }
+    } else {
+      isRecordingVoice = false;
+      $("voiceBtn").classList.remove("recording");
+      $("voiceBtn").textContent = "🎤 Voice";
+      try { mediaRecorder?.stop(); } catch (_) {}
+    }
+  };
 
   $("mediaInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file || !activePeer) return;
@@ -792,9 +931,10 @@
   function setupCallModalUI(peerPhone, label, withVideo) {
     facingMode = "user"; isSwapped = false;
     isMuted = false; isCamOff = !withVideo; isSpeakerOff = false;
-    $("callAvatarLetters").textContent = (peerPhone || "SH").slice(-2).toUpperCase();
+    const peerName = getPeerLabel(peerPhone);
+    $("callAvatarLetters").textContent = avatarLettersFor(peerName);
     $("remoteMediaHint").textContent = withVideo ? "Waiting for remote video..." : "Audio call in progress...";
-    $("callPeerLabel").textContent = `${peerPhone} • ${label}`;
+    $("callPeerLabel").textContent = `${peerName} • ${label}`;
     $("callStateText").textContent = HAS_TURN ? "Ringing..." : "Ringing (No TURN set)";
     $("localVideo").srcObject = localStream;
     $("localPipBox").classList.toggle("hidden", !withVideo);
@@ -840,6 +980,7 @@
     $("incomingBanner").classList.add("hidden");
     activeRoomId = rid;
     activePeer = data.caller;
+    activePeerName = getPeerLabel(data.caller);
     const callDoc = doc(db, "calls", rid);
     const label = data.withVideo ? "Video Call" : "Audio Call";
 
