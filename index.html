@@ -28,11 +28,14 @@
     .col { display:flex; flex-direction:column; gap:8px; }
     .empty { margin:auto 0; text-align:center; padding:36px 18px; color:var(--muted); border:1px dashed var(--border); border-radius:18px; }
     .contact { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:14px; cursor:pointer; gap:10px; }
-    .avatar { width:40px; height:40px; border-radius:12px; background:var(--card2); border:1px solid var(--border); display:grid; place-items:center; font-weight:700; color:var(--accent); flex-shrink:0; }
+    .avatar { width:40px; height:40px; border-radius:12px; background:var(--card2); border:1px solid var(--border); display:grid; place-items:center; font-weight:700; color:var(--accent); flex-shrink:0; overflow:hidden; }
+    .avatar img { width:100%; height:100%; object-fit:cover; }
     .chat-box { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:rgba(10,6,14,.55); border-radius:16px; border:1px solid var(--border); max-height:56dvh; }
-    .msg-wrap { display:flex; align-items:center; gap:8px; max-width:88%; user-select:none; -webkit-user-select:none; }
-    .msg-wrap.me { align-self:flex-end; flex-direction:row-reverse; }
-    .msg-wrap.them { align-self:flex-start; }
+    .msg-col { display:flex; flex-direction:column; max-width:88%; }
+    .msg-col.me { align-self:flex-end; align-items:flex-end; }
+    .msg-col.them { align-self:flex-start; align-items:flex-start; }
+    .msg-wrap { display:flex; align-items:center; gap:8px; max-width:100%; user-select:none; -webkit-user-select:none; }
+    .msg-wrap.me { flex-direction:row-reverse; }
     .msg-check { width:20px; height:20px; border-radius:999px; border:2px solid var(--accent); display:grid; place-items:center; font-size:11px; font-weight:800; flex-shrink:0; background:transparent; color:#fff; }
     .msg-wrap.selected .msg-check { background:var(--accent); }
     .msg-wrap.selected .msg { outline:2px solid var(--ok); }
@@ -44,6 +47,9 @@
     .msg.them a.chat-link { color:#ff85b3; }
     .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
     .msg audio { width:220px; max-width:100%; margin-top:6px; display:block; }
+    .receipt-row { display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-top:3px; padding-right:2px; font-size:10px; color:var(--muted); }
+    .seen-avatar { width:16px; height:16px; border-radius:999px; border:1px solid rgba(255,255,255,.65); background:var(--card2); color:var(--text); display:grid; place-items:center; font-size:8px; font-weight:800; overflow:hidden; flex-shrink:0; }
+    .seen-avatar img { width:100%; height:100%; object-fit:cover; }
     .select-bar { background:#2a142d; border:1px solid var(--accent); border-radius:14px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
     .composer { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
     .voice-btn.recording { background:var(--danger); animation:pulse 1s infinite; }
@@ -64,7 +70,8 @@
     .videos { position:absolute; inset:0; background:#14070e; }
     .videos video.main-view { width:100%; height:100%; object-fit:cover; }
     .call-center-badge { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); z-index:2; display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
-    .call-avatar { width:92px; height:92px; border-radius:999px; background:rgba(255,255,255,.12); border:2px solid rgba(255,133,179,.5); display:grid; place-items:center; font-size:30px; font-weight:800; color:#fff; backdrop-filter:blur(6px); }
+    .call-avatar { width:92px; height:92px; border-radius:999px; background:rgba(255,255,255,.12); border:2px solid rgba(255,133,179,.5); display:grid; place-items:center; font-size:30px; font-weight:800; color:#fff; backdrop-filter:blur(6px); overflow:hidden; }
+    .call-avatar img { width:100%; height:100%; object-fit:cover; }
     .call-pip { position:absolute; right:16px; top:84px; width:108px; height:164px; border-radius:16px; overflow:hidden; border:2px solid rgba(255,255,255,.28); background:#000; z-index:4; box-shadow:0 10px 26px rgba(0,0,0,.5); cursor:pointer; }
     .call-pip video { width:100%; height:100%; object-fit:cover; }
     .mirror { transform:scaleX(-1); }
@@ -98,6 +105,7 @@
       <div class="col" style="gap:10px;">
         <input id="authPhone" type="tel" placeholder="Phone number (e.g. 01712345678)" />
         <input id="authName" type="text" placeholder="Your display name" />
+        <input id="authPhoto" type="url" placeholder="Profile photo URL (optional)" />
         <button id="loginBtn">Continue</button>
       </div>
     </div>
@@ -320,7 +328,8 @@
   $("emojiToggleBtn").onclick = () => $("emojiPanel").classList.toggle("hidden");
 
   let me = JSON.parse(localStorage.getItem("sh_me") || "null");
-  let activePeer = null, activePeerName = "", activeRoomId = null, cachedContacts = [];
+  let activePeer = null, activePeerName = "", activePeerPhoto = "", activeRoomId = null, cachedContacts = [];
+  let peerOnline = false;
   let unsubMsgs = null, unsubPeerStatus = null, unsubCandidates = null;
   let globalCallUnsubs = new Map();
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
@@ -393,10 +402,32 @@
     return found?.displayName || p || "SH";
   }
 
+  function getPeerPhoto(phone) {
+    const p = normPhone(phone);
+    if (activePeer && normPhone(activePeer) === p && activePeerPhoto) return activePeerPhoto;
+    const found = cachedContacts.find((c) => normPhone(c.phone) === p);
+    return found?.photoUrl || "";
+  }
+
   function avatarLettersFor(label) {
     const clean = (label || "").replace(/\D/g, "").length === (label || "").length ? "" : (label || "").trim();
     if (clean) return clean.slice(0, 2).toUpperCase();
     return "SH";
+  }
+
+  function createAvatarEl(className, label, photoUrl) {
+    const el = document.createElement("div");
+    el.className = className;
+    if (photoUrl) {
+      const img = document.createElement("img");
+      img.src = photoUrl;
+      img.alt = label || "Avatar";
+      img.onerror = () => { img.remove(); el.textContent = avatarLettersFor(label); };
+      el.appendChild(img);
+    } else {
+      el.textContent = avatarLettersFor(label);
+    }
+    return el;
   }
 
   function formatDuration(sec) {
@@ -486,6 +517,37 @@
     try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {}
   }
 
+  async function markIncomingMessagesDelivered(rid, docs) {
+    if (!me) return;
+    const updates = [];
+    for (const d of docs) {
+      const m = d.data();
+      if (m.sender !== me.phone && !m.deletedForEveryone && !m.delivered) {
+        updates.push(updateDoc(d.ref, { delivered: true, deliveredAt: serverTimestamp() }).catch(() => {}));
+      }
+    }
+    if (updates.length) await Promise.all(updates);
+  }
+
+  async function markIncomingMessagesSeen(rid, docs) {
+    if (!me || !activePeer || activeRoomId !== rid || $("chatScreen").classList.contains("hidden") || document.hidden) return;
+    const updates = [];
+    for (const d of docs) {
+      const m = d.data();
+      if (m.sender !== me.phone && !m.deletedForEveryone && !m.seen) {
+        updates.push(updateDoc(d.ref, { delivered: true, seen: true, seenAt: serverTimestamp() }).catch(() => {}));
+      }
+    }
+    if (updates.length) await Promise.all(updates);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && activeRoomId && latestRoomMessages.length) {
+      const docs = latestRoomMessages.map((x) => x.ref);
+      markIncomingMessagesSeen(activeRoomId, docs);
+    }
+  });
+
   function watchPeerPresence(targetPhone) {
     if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
     const p = normPhone(targetPhone);
@@ -493,9 +555,11 @@
     if (!p || !el) return;
     unsubPeerStatus = onValue(ref(rtdb, `status/${p}`), (snap) => {
       const d = snap.val();
-      if (!d) { el.textContent = "Offline"; el.classList.add("offline"); return; }
+      peerOnline = Boolean(d?.online);
+      if (!d) { el.textContent = "Offline"; el.classList.add("offline"); renderMessagesList(); return; }
       el.textContent = d.online ? "Online" : formatLastSeen(d.lastSeen);
       el.classList.toggle("offline", !d.online);
+      renderMessagesList();
     });
   }
 
@@ -560,7 +624,7 @@
       stopRingtone();
       clearGlobalCallListeners();
       await setOfflineNow(me.phone);
-      localStorage.removeItem("sh_me"); me = null; activePeer = null; activePeerName = "";
+      localStorage.removeItem("sh_me"); me = null; activePeer = null; activePeerName = ""; activePeerPhoto = "";
       if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
       showScreen("auth"); renderHeader();
     };
@@ -573,11 +637,21 @@
       list.innerHTML = `<div class="empty">No matching contacts found.<br/>Add a name & phone number above to search.</div>`;
       return;
     }
-    items.forEach(({ phone, displayName }) => {
+    items.forEach(({ phone, displayName, photoUrl }) => {
       const el = document.createElement("div");
       el.className = "contact";
-      el.innerHTML = `<div class="row" style="gap:10px;"><div class="avatar">${displayName.slice(0,2).toUpperCase()}</div><div><b>${displayName}</b><div class="sub">${phone} • <span id="listStatus_${phone}">Checking...</span></div></div></div><span>›</span>`;
-      el.onclick = () => openChat(phone, displayName);
+      const left = document.createElement("div");
+      left.className = "row";
+      left.style.gap = "10px";
+      left.appendChild(createAvatarEl("avatar", displayName, photoUrl));
+      const info = document.createElement("div");
+      info.innerHTML = `<b>${displayName}</b><div class="sub">${phone} • <span id="listStatus_${phone}">Checking...</span></div>`;
+      left.appendChild(info);
+      el.appendChild(left);
+      const chev = document.createElement("span");
+      chev.textContent = "›";
+      el.appendChild(chev);
+      el.onclick = () => openChat(phone, displayName, photoUrl);
       list.appendChild(el);
       onValue(ref(rtdb, `status/${normPhone(phone)}`), (st) => {
         const span = document.getElementById(`listStatus_${phone}`);
@@ -606,7 +680,8 @@
       const pSnap = await getDoc(doc(db, "users", phone));
       const profile = pSnap.exists() ? pSnap.data() : {};
       const displayName = aliases[phone] || profile.name || phone;
-      rows.push({ phone, displayName });
+      const photoUrl = profile.photoUrl || "";
+      rows.push({ phone, displayName, photoUrl });
     }
     cachedContacts = rows;
     const q = ($("searchInput").value || "").trim().toLowerCase();
@@ -624,8 +699,9 @@
     const phone = normPhone($("authPhone").value);
     if (phone.length < 6) return alert("Please enter a valid phone number.");
     const name = $("authName").value.trim() || phone;
-    me = { phone, name }; localStorage.setItem("sh_me", JSON.stringify(me));
-    await setDoc(doc(db, "users", phone), { phone, name, updatedAt: serverTimestamp() }, { merge: true });
+    const photoUrl = $("authPhoto").value.trim() || "";
+    me = { phone, name, photoUrl }; localStorage.setItem("sh_me", JSON.stringify(me));
+    await setDoc(doc(db, "users", phone), { phone, name, photoUrl, updatedAt: serverTimestamp() }, { merge: true });
     startPresence(phone); renderHeader(); showScreen("home"); loadContacts();
   };
 
@@ -650,11 +726,26 @@
     const wasAtBottom = box.scrollHeight - box.clientHeight <= prevScroll + 40;
     box.innerHTML = "";
 
-    latestRoomMessages.forEach(({ id, m }) => {
-      const isMe = m.sender === me.phone;
-      if (m.deletedFor && m.deletedFor[me.phone]) return;
+    const visibleItems = latestRoomMessages.filter(({ m }) => !(m.deletedFor && m.deletedFor[me.phone]));
+    let lastMyVisibleIdx = -1;
+    for (let i = visibleItems.length - 1; i >= 0; i--) {
+      const m = visibleItems[i].m;
+      if (m.sender === me.phone && !m.deletedForEveryone) {
+        lastMyVisibleIdx = i;
+        break;
+      }
+    }
 
+    const peerLabel = getPeerLabel(activePeer);
+    const peerPhoto = getPeerPhoto(activePeer);
+
+    visibleItems.forEach(({ id, m }, idx) => {
+      const isMe = m.sender === me.phone;
       const isSelected = selectedMessages.has(id);
+
+      const col = document.createElement("div");
+      col.className = `msg-col ${isMe ? "me" : "them"}`;
+
       const wrap = document.createElement("div");
       wrap.className = `msg-wrap ${isMe ? "me" : "them"} ${isSelected ? "selected" : ""}`;
 
@@ -671,7 +762,8 @@
         div.className = "msg deleted";
         div.textContent = isMe ? "You unsent a message" : "This message was unsent";
         wrap.appendChild(div);
-        box.appendChild(wrap);
+        col.appendChild(wrap);
+        box.appendChild(col);
         return;
       }
 
@@ -707,15 +799,32 @@
       };
 
       wrap.appendChild(div);
-      box.appendChild(wrap);
+      col.appendChild(wrap);
+
+      if (isMe && idx === lastMyVisibleIdx) {
+        const rec = document.createElement("div");
+        rec.className = "receipt-row";
+        if (m.seen) {
+          rec.title = `Seen by ${peerLabel}`;
+          rec.appendChild(createAvatarEl("seen-avatar", peerLabel, peerPhoto));
+        } else if (m.delivered || peerOnline) {
+          rec.textContent = "Delivered";
+        } else {
+          rec.textContent = "Sent";
+        }
+        col.appendChild(rec);
+      }
+
+      box.appendChild(col);
     });
 
     if (wasAtBottom) box.scrollTop = box.scrollHeight;
   }
 
-  async function openChat(peerPhone, peerName = "") {
+  async function openChat(peerPhone, peerName = "", peerPhoto = "") {
     activePeer = peerPhone;
     activePeerName = peerName || getPeerLabel(peerPhone);
+    activePeerPhoto = peerPhoto || getPeerPhoto(peerPhone);
     $("chatPeerTitle").textContent = `${activePeerName} (${peerPhone})`;
     exitSelectionMode();
     showScreen("chat"); watchPeerPresence(peerPhone);
@@ -724,23 +833,27 @@
     watchCallRoomGlobal(rid);
     if (unsubMsgs) unsubMsgs();
     unsubMsgs = onSnapshot(query(collection(db, "rooms", rid, "messages"), orderBy("createdAt", "asc")), (snap) => {
-      latestRoomMessages = snap.docs.map((d) => ({ id: d.id, m: d.data() }));
+      latestRoomMessages = snap.docs.map((d) => ({ id: d.id, m: d.data(), ref: d.ref }));
       renderMessagesList();
+      markIncomingMessagesDelivered(rid, snap.docs);
+      markIncomingMessagesSeen(rid, snap.docs);
     });
   }
 
   $("backHomeBtn").onclick = () => {
     if (unsubMsgs) unsubMsgs();
     if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
+    peerOnline = false;
     exitSelectionMode();
     $("emojiPanel").classList.add("hidden");
-    activePeer = null; activePeerName = ""; showScreen("home"); loadContacts();
+    activePeer = null; activePeerName = ""; activePeerPhoto = ""; showScreen("home"); loadContacts();
   };
 
   async function sendMessage({ text = "", mediaType = null, mediaUrl = null, mediaData = null }) {
     if (!activePeer) return;
     await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), {
       sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData,
+      delivered: false, deliveredAt: null, seen: false, seenAt: null,
       deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp()
     });
   }
@@ -807,7 +920,6 @@
     });
   }
 
-  // Spark plan fallback: compresses image & avoids throwing on missing CLOUD_NAME
   async function uploadMediaSmart(file, isVid) {
     if (CLOUD_NAME && UPLOAD_PRESET) {
       const url = await uploadToCloudinary(file, isVid);
@@ -1066,7 +1178,12 @@
     facingMode = "user"; isSwapped = false;
     isMuted = false; isCamOff = !withVideo; isSpeakerOff = false;
     const peerName = getPeerLabel(peerPhone);
-    $("callAvatarLetters").textContent = avatarLettersFor(peerName);
+    const peerPhoto = getPeerPhoto(peerPhone);
+    const badge = $("callAvatarLetters");
+    badge.innerHTML = "";
+    const av = createAvatarEl("call-avatar", peerName, peerPhoto);
+    badge.replaceWith(av);
+    av.id = "callAvatarLetters";
     $("remoteMediaHint").textContent = withVideo ? "Waiting for remote video..." : "Audio call in progress...";
     $("callPeerLabel").textContent = `${peerName} • ${label}`;
     $("callStateText").textContent = HAS_TURN ? "Ringing..." : "Ringing (No TURN set)";
@@ -1115,6 +1232,7 @@
     activeRoomId = rid;
     activePeer = data.caller;
     activePeerName = getPeerLabel(data.caller);
+    activePeerPhoto = getPeerPhoto(data.caller);
     const callDoc = doc(db, "calls", rid);
     const label = data.withVideo ? "Video Call" : "Audio Call";
 
