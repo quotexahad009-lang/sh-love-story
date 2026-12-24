@@ -43,10 +43,24 @@
     .emoji-btn { background:transparent; border:none; padding:6px; font-size:20px; border-radius:8px; }
     .emoji-btn:hover { background:var(--card2); }
     .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
-    .call-modal { position:fixed; inset:0; background:rgba(8,4,12,.95); z-index:50; display:flex; flex-direction:column; padding:16px; gap:12px; }
-    .videos { flex:1; position:relative; border-radius:18px; overflow:hidden; background:#000; border:1px solid var(--border); }
+
+    /* Messenger-style full-screen call modal */
+    .call-modal { position:fixed; inset:0; background:radial-gradient(circle at top,#4c1828,#1a0a12 72%); z-index:50; display:flex; flex-direction:column; overflow:hidden; }
+    .call-topbar { position:relative; z-index:3; padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(to bottom,rgba(0,0,0,.62),transparent); }
+    .call-peer-name { font-weight:700; font-size:18px; line-height:1.2; }
+    .call-meta { font-size:12px; color:rgba(255,245,248,.85); margin-top:2px; }
+    .videos { position:absolute; inset:0; background:#14070e; }
     video#remoteVideo { width:100%; height:100%; object-fit:cover; }
-    video#localVideo { position:absolute; right:12px; bottom:12px; width:110px; height:150px; object-fit:cover; border-radius:12px; border:2px solid #ff85b3; }
+    .call-center-badge { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); z-index:2; display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
+    .call-avatar { width:92px; height:92px; border-radius:999px; background:rgba(255,255,255,.12); border:2px solid rgba(255,133,179,.5); display:grid; place-items:center; font-size:30px; font-weight:800; color:#fff; backdrop-filter:blur(6px); }
+    .call-pip { position:absolute; right:16px; top:84px; width:108px; height:164px; border-radius:16px; overflow:hidden; border:2px solid rgba(255,255,255,.28); background:#000; z-index:4; box-shadow:0 10px 26px rgba(0,0,0,.5); }
+    video#localVideo { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+    .call-dock { position:relative; z-index:4; margin-top:auto; padding:18px 16px 28px; display:flex; justify-content:space-around; align-items:center; gap:10px; background:linear-gradient(to top,rgba(0,0,0,.78),transparent); }
+    .dock-btn { width:54px; height:54px; border-radius:999px; padding:0; display:grid; place-items:center; font-size:20px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.18); color:#fff; backdrop-filter:blur(8px); }
+    .dock-btn.active { background:#fff; color:#1a0a12; }
+    .dock-btn.end { background:var(--danger); border-color:transparent; }
+    .dock-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:11px; color:rgba(255,245,248,.9); }
+
     .status { font-size:12px; color:var(--ok); }
     .status.offline { color:var(--muted); }
   </style>
@@ -131,22 +145,50 @@
 </div>
 
 <div class="call-modal hidden" id="callModal">
-  <div class="row" style="justify-content:space-between;flex-wrap:wrap;">
-    <div>
-      <div id="callPeerLabel" style="font-weight:700;">Calling...</div>
-      <div class="sub"><span id="callStateText">Connecting</span> • <b id="callTimerText" style="color:var(--ok);">00:00</b></div>
-      <div class="sub" id="iceDiagText">ICE: waiting</div>
-    </div>
-    <div class="row">
-      <button class="ghost sm" id="toggleMuteBtn">Mute</button>
-      <button class="ghost sm" id="toggleCamBtn">Cam Off</button>
-      <button class="danger sm" id="hangupBtn">End Call</button>
-    </div>
-  </div>
   <div class="videos">
     <video id="remoteVideo" autoplay playsinline></video>
-    <video id="localVideo" autoplay playsinline muted></video>
     <audio id="remoteAudio" autoplay playsinline></audio>
+  </div>
+
+  <div class="call-topbar">
+    <div>
+      <div class="call-peer-name" id="callPeerLabel">Calling...</div>
+      <div class="call-meta"><span id="callStateText">Connecting</span> • <b id="callTimerText" style="color:var(--ok);">00:00</b></div>
+      <div class="call-meta" id="iceDiagText">ICE: waiting</div>
+    </div>
+    <button class="ghost sm" id="unlockMediaBtn">Audio Fix</button>
+  </div>
+
+  <div class="call-center-badge" id="remoteAvatarBadge">
+    <div class="call-avatar" id="callAvatarLetters">SH</div>
+    <div class="call-meta" id="remoteMediaHint">Waiting for remote video...</div>
+  </div>
+
+  <div class="call-pip" id="localPipBox">
+    <video id="localVideo" autoplay playsinline muted></video>
+  </div>
+
+  <div class="call-dock">
+    <div class="dock-wrap">
+      <button class="dock-btn" id="toggleCamBtn" title="Camera">🎥</button>
+      <span id="camLabel">Cam On</span>
+    </div>
+    <div class="dock-wrap">
+      <button class="dock-btn" id="toggleMuteBtn" title="Mic">🎤</button>
+      <span id="muteLabel">Mic On</span>
+    </div>
+    <div class="dock-wrap">
+      <button class="dock-btn" id="switchCamBtn" title="Flip Camera">🔄</button>
+      <span>Flip</span>
+    </div>
+    <div class="dock-wrap">
+      <button class="dock-btn" id="toggleSpeakerBtn" title="Speaker">🔊</button>
+      <span id="spkLabel">Speaker</span>
+    </div>
+    <div class="dock-wrap">
+      <button class="dock-btn end" id="hangupBtn" title="End Call">📞</button>
+      <span>End</span>
+    </div>
   </div>
 </div>
 
@@ -232,7 +274,7 @@
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
   let pendingIncomingCall = null;
   let dismissedCallIds = new Set();
-  let isMuted = false, isCamOff = false, selectedIceType = "none";
+  let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none";
   let callTimerInterval = null, callSeconds = 0;
 
   function formatDuration(sec) {
@@ -605,11 +647,17 @@
     }
   }
 
+  function refreshRemoteAvatarVisibility() {
+    const hasVideo = !!remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted);
+    $("remoteAvatarBadge").classList.toggle("hidden", hasVideo);
+  }
+
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
     remoteDescSet = false; pendingCandidates = []; selectedIceType = "none";
     remoteStream = new MediaStream();
     $("remoteVideo").srcObject = remoteStream;
     $("remoteAudio").srcObject = remoteStream;
+    refreshRemoteAvatarVisibility();
     if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking";
 
     pc = new RTCPeerConnection(rtcConfig);
@@ -619,13 +667,16 @@
       const stream = (ev.streams && ev.streams[0]) || remoteStream;
       stream.getTracks().forEach((t) => {
         if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t);
+        t.onunmute = refreshRemoteAvatarVisibility;
+        t.onmute = refreshRemoteAvatarVisibility;
       });
       $("remoteVideo").srcObject = remoteStream;
       $("remoteAudio").srcObject = remoteStream;
-      $("remoteVideo").muted = false;
-      $("remoteAudio").muted = false;
+      $("remoteVideo").muted = isSpeakerOff;
+      $("remoteAudio").muted = isSpeakerOff;
       $("remoteVideo").play().catch(() => {});
       $("remoteAudio").play().catch(() => {});
+      refreshRemoteAvatarVisibility();
       if (!callTimerInterval) startCallTimer();
       $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
     };
@@ -686,20 +737,36 @@
     pendingCandidates = [];
   }
 
-  async function requestCallMedia(withVideo) {
+  async function requestCallMedia(withVideo, mode = "user") {
     try {
       return await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+        video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: mode } : false
       });
     } catch (_) {
       if (withVideo) {
-        try {
-          return await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-        } catch (_) {}
+        try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); } catch (_) {}
       }
       return null;
     }
+  }
+
+  function setupCallModalUI(peerPhone, label, withVideo) {
+    facingMode = "user";
+    isMuted = false; isCamOff = !withVideo; isSpeakerOff = false;
+    $("callAvatarLetters").textContent = (peerPhone || "SH").slice(-2).toUpperCase();
+    $("remoteMediaHint").textContent = withVideo ? "Waiting for remote video..." : "Audio call in progress...";
+    $("callPeerLabel").textContent = `${peerPhone} • ${label}`;
+    $("callStateText").textContent = HAS_TURN ? "Ringing..." : "Ringing (No TURN set)";
+    $("localVideo").srcObject = localStream;
+    $("localPipBox").classList.toggle("hidden", !withVideo);
+    $("toggleCamBtn").classList.toggle("active", isCamOff);
+    $("camLabel").textContent = isCamOff ? "Cam Off" : "Cam On";
+    $("toggleMuteBtn").classList.remove("active");
+    $("muteLabel").textContent = "Mic On";
+    $("toggleSpeakerBtn").classList.remove("active");
+    $("spkLabel").textContent = "Speaker";
+    $("callModal").classList.remove("hidden");
   }
 
   async function startCall(withVideo) {
@@ -710,31 +777,17 @@
     watchCallRoomGlobal(rid);
     const callDoc = doc(db, "calls", rid);
 
-    localStream = await requestCallMedia(withVideo);
+    localStream = await requestCallMedia(withVideo, "user");
     if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
 
-    isMuted = false; isCamOff = false;
-    $("toggleMuteBtn").textContent = "Mute";
-    $("toggleCamBtn").textContent = "Cam Off";
-    $("localVideo").srcObject = localStream;
-    $("localVideo").classList.toggle("hidden", !withVideo);
-    $("callModal").classList.remove("hidden");
-    $("callPeerLabel").textContent = `${activePeer} • ${withVideo ? "Video Call" : "Audio Call"}`;
-    $("callStateText").textContent = HAS_TURN ? "Ringing..." : "Ringing (No TURN set)";
-
+    setupCallModalUI(activePeer, withVideo ? "Video Call" : "Audio Call", withVideo);
     await clearCandidateSubcollections(callDoc);
     attachPeerConnection(callDoc, withVideo, "callerCandidates");
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     const callId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     await setDoc(callDoc, {
-      callId,
-      caller: me.phone,
-      callee: activePeer,
-      withVideo,
-      offer: { type: offer.type, sdp: offer.sdp },
-      answer: null,
-      status: "calling",
-      updatedAt: serverTimestamp()
+      callId, caller: me.phone, callee: activePeer, withVideo,
+      offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling", updatedAt: serverTimestamp()
     });
     listenRemoteCandidates(callDoc, "calleeCandidates");
   }
@@ -751,18 +804,11 @@
     const callDoc = doc(db, "calls", rid);
     const label = data.withVideo ? "Video Call" : "Audio Call";
 
-    localStream = await requestCallMedia(!!data.withVideo);
+    localStream = await requestCallMedia(!!data.withVideo, "user");
     if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
 
-    isMuted = false; isCamOff = false;
-    $("toggleMuteBtn").textContent = "Mute";
-    $("toggleCamBtn").textContent = "Cam Off";
-    $("localVideo").srcObject = localStream;
-    $("localVideo").classList.toggle("hidden", !data.withVideo);
-    $("callModal").classList.remove("hidden");
-    $("callPeerLabel").textContent = `${data.caller} • ${label}`;
+    setupCallModalUI(data.caller, label, !!data.withVideo);
     $("callStateText").textContent = "Connecting...";
-
     attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
     await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
     remoteDescSet = true; await flushPendingCandidates();
@@ -771,18 +817,55 @@
     listenRemoteCandidates(callDoc, "callerCandidates");
   }
 
+  $("unlockMediaBtn").onclick = () => {
+    $("remoteVideo").muted = isSpeakerOff;
+    $("remoteAudio").muted = isSpeakerOff;
+    $("remoteVideo").play().catch(() => {});
+    $("remoteAudio").play().catch(() => {});
+    refreshRemoteAvatarVisibility();
+  };
+
   $("toggleMuteBtn").onclick = () => {
     if (!localStream) return;
     isMuted = !isMuted;
     localStream.getAudioTracks().forEach((t) => { t.enabled = !isMuted; });
-    $("toggleMuteBtn").textContent = isMuted ? "Unmute" : "Mute";
+    $("toggleMuteBtn").classList.toggle("active", isMuted);
+    $("muteLabel").textContent = isMuted ? "Muted" : "Mic On";
   };
 
   $("toggleCamBtn").onclick = () => {
     if (!localStream) return;
     isCamOff = !isCamOff;
     localStream.getVideoTracks().forEach((t) => { t.enabled = !isCamOff; });
-    $("toggleCamBtn").textContent = isCamOff ? "Cam On" : "Cam Off";
+    $("toggleCamBtn").classList.toggle("active", isCamOff);
+    $("camLabel").textContent = isCamOff ? "Cam Off" : "Cam On";
+  };
+
+  $("switchCamBtn").onclick = async () => {
+    if (!pc || !localStream) return;
+    facingMode = facingMode === "user" ? "environment" : "user";
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode },
+        audio: false
+      });
+      const nextTrack = nextStream.getVideoTracks()[0];
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
+      if (sender && nextTrack) await sender.replaceTrack(nextTrack);
+      localStream.getVideoTracks().forEach((t) => t.stop());
+      localStream.removeTrack?.(localStream.getVideoTracks()[0]);
+      if (nextTrack) localStream.addTrack(nextTrack);
+      $("localVideo").srcObject = localStream;
+      $("localVideo").style.transform = facingMode === "user" ? "scaleX(-1)" : "none";
+    } catch (_) {}
+  };
+
+  $("toggleSpeakerBtn").onclick = () => {
+    isSpeakerOff = !isSpeakerOff;
+    $("remoteVideo").muted = isSpeakerOff;
+    $("remoteAudio").muted = isSpeakerOff;
+    $("toggleSpeakerBtn").classList.toggle("active", isSpeakerOff);
+    $("spkLabel").textContent = isSpeakerOff ? "Muted Out" : "Speaker";
   };
 
   $("acceptCallBtn").onclick = acceptPendingCall;
@@ -804,6 +887,7 @@
     remoteStream = null;
     remoteDescSet = false; pendingCandidates = [];
     $("remoteVideo").srcObject = null; $("localVideo").srcObject = null; $("remoteAudio").srcObject = null;
+    $("remoteAvatarBadge").classList.remove("hidden");
     $("callStateText").textContent = "Connecting";
     if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: waiting";
     $("callModal").classList.add("hidden");
