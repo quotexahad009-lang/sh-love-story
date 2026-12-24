@@ -40,6 +40,8 @@
     .msg.me { background:linear-gradient(135deg,var(--accent),#b83276); }
     .msg.them { background:var(--card2); border:1px solid var(--border); }
     .msg.deleted { font-style:italic; opacity:.75; background:rgba(255,255,255,.06); border:1px dashed var(--border); }
+    .msg a.chat-link { color:#ffe6f0; text-decoration:underline; font-weight:600; word-break:break-all; }
+    .msg.them a.chat-link { color:#ff85b3; }
     .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
     .msg audio { width:220px; max-width:100%; margin-top:6px; display:block; }
     .select-bar { background:#2a142d; border:1px solid var(--accent); border-radius:14px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
@@ -245,6 +247,34 @@
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
   const $ = (id) => document.getElementById(id);
+
+  function appendTextWithLinks(container, text) {
+    const urlRegex = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
+    let lastIndex = 0;
+    let match;
+    while ((match = urlRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const raw = match[0];
+      const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const a = document.createElement("a");
+      a.className = "chat-link";
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = raw;
+      a.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      a.addEventListener("click", (ev) => {
+        if (selectionMode) ev.preventDefault();
+      });
+      container.appendChild(a);
+      lastIndex = match.index + raw.length;
+    }
+    if (lastIndex < text.length) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
 
   const EMOJI_CATEGORIES = {
     Smileys: ["😀","😁","😂","🤣","😃","😄","😅","😆","😉","😊","😋","😎","😍","😘","🥰","😗","🤩","🤗","🤔","🤭","🤫","🤐","🤨","😐","😑","😶","🙄","😏","😣","😥","😮","😯","😪","😫","🥱","😴","😌","😛","😜","🤪","😒","😓","😔","😕","🙃","🤑","😲","☹️","🙁","😖","😞","😤","😢","😭","😦","😧","😨","😩","🤯","😬","😰","😱","🥵","🥶","😳","🤪","😇","🤠","🥳","🥴","🥺","🤧","😷","🤒","🤕","🤢","🤮","🤡","👻","💀","👽","🤖"],
@@ -648,7 +678,7 @@
       }
 
       div.className = `msg ${isMe ? "me" : "them"}`;
-      if (m.text) div.textContent = m.text;
+      if (m.text) appendTextWithLinks(div, m.text);
       const src = m.mediaUrl || m.mediaData;
       if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
       if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
