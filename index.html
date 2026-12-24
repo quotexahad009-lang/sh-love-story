@@ -18,6 +18,7 @@
     button { background:var(--accent); color:#fff; font-weight:600; padding:10px 14px; cursor:pointer; }
     button.ghost { background:var(--card2); color:var(--text); }
     button.danger { background:var(--danger); }
+    button.ok { background:var(--ok); color:#081610; }
     button.sm { padding:7px 10px; font-size:12px; border-radius:10px; }
     input { background:var(--bg); color:var(--text); padding:11px 13px; width:100%; }
     .screen { padding:16px; flex:1; display:flex; flex-direction:column; gap:12px; }
@@ -41,6 +42,7 @@
     .emoji-grid { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; max-height:150px; overflow-y:auto; }
     .emoji-btn { background:transparent; border:none; padding:6px; font-size:20px; border-radius:8px; }
     .emoji-btn:hover { background:var(--card2); }
+    .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
     .call-modal { position:fixed; inset:0; background:rgba(8,4,12,.95); z-index:50; display:flex; flex-direction:column; padding:16px; gap:12px; }
     .videos { flex:1; position:relative; border-radius:18px; overflow:hidden; background:#000; border:1px solid var(--border); }
     video#remoteVideo { width:100%; height:100%; object-fit:cover; }
@@ -117,6 +119,17 @@
   </section>
 </div>
 
+<div class="incoming-banner hidden" id="incomingBanner">
+  <div>
+    <div id="incomingTitle" style="font-weight:700;font-size:14px;">Incoming Call</div>
+    <div class="sub" id="incomingSub">Tap Answer to connect</div>
+  </div>
+  <div class="row">
+    <button class="ok sm" id="acceptCallBtn">Answer</button>
+    <button class="danger sm" id="declineCallBtn">Decline</button>
+  </div>
+</div>
+
 <div class="call-modal hidden" id="callModal">
   <div class="row" style="justify-content:space-between;">
     <div>
@@ -133,7 +146,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  import { getFirestore, doc, setDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
   const firebaseConfig = {
@@ -210,6 +223,7 @@
   let activePeer = null, activeRoomId = null, cachedContacts = [];
   let unsubMsgs = null, unsubCall = null, unsubPeerStatus = null, unsubCandidates = null;
   let pc = null, localStream = null, remoteDescSet = false, pendingCandidates = [];
+  let pendingIncomingCall = null;
 
   function formatLastSeen(ts) {
     if (!ts) return "Offline";
@@ -390,22 +404,47 @@
     $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
+  function uploadWithProgress(endpoint, formData, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", endpoint);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) resolve(data);
+          else reject(new Error("Upload failed"));
+        } catch (_) { reject(new Error("Invalid response")); }
+      };
+      xhr.onerror = () => reject(new Error("Network error"));
+      xhr.send(formData);
+    });
+  }
+
   $("mediaInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file || !activePeer) return;
     const isVid = file.type.startsWith("video/");
+    if (file.size > 100 * 1024 * 1024) {
+      e.target.value = "";
+      return alert("Select a photo/video under 100 MB.");
+    }
     if (CLOUD_NAME === "YOUR_CLOUD_NAME") {
       e.target.value = "";
       return alert("Set CLOUD_NAME and UPLOAD_PRESET in index.html for HD photo/video upload.");
     }
-    $("callStatus").textContent = "Uploading HD media...";
+    $("callStatus").textContent = "Uploading HD media... 0%";
     try {
       const fd = new FormData();
       fd.append("file", file);
       fd.append("upload_preset", UPLOAD_PRESET);
       const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`;
-      const res = await fetch(endpoint, { method: "POST", body: fd });
-      const data = await res.json();
-      if (!data.secure_url) throw new Error("Upload failed");
+      const data = await uploadWithProgress(endpoint, fd, (pct) => {
+        $("callStatus").textContent = `Uploading HD media... ${pct}%`;
+      });
       await sendMessage({
         text: isVid ? "HD Video" : "HD Photo",
         mediaType: isVid ? "video" : "image",
@@ -436,6 +475,15 @@
     });
   }
   const rtcConfig = { iceServers, iceTransportPolicy: "all" };
+
+  async function clearCandidateSubcollections(callDoc) {
+    for (const colName of ["callerCandidates", "calleeCandidates"]) {
+      try {
+        const snap = await getDocs(collection(callDoc, colName));
+        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+      } catch (_) {}
+    }
+  }
 
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
     remoteDescSet = false; pendingCandidates = [];
@@ -496,11 +544,48 @@
     $("callPeerLabel").textContent = `${activePeer} • ${withVideo ? "Video Call" : "Audio Call"}`;
     $("callStateText").textContent = "Ringing...";
 
+    await clearCandidateSubcollections(callDoc);
     attachPeerConnection(callDoc, withVideo, "callerCandidates");
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     await setDoc(callDoc, { caller: me.phone, callee: activePeer, withVideo, offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling" });
     listenRemoteCandidates(callDoc, "calleeCandidates");
   }
+
+  async function acceptPendingCall() {
+    if (!pendingIncomingCall) return;
+    const { rid, data } = pendingIncomingCall;
+    pendingIncomingCall = null;
+    $("incomingBanner").classList.add("hidden");
+    activeRoomId = rid;
+    const callDoc = doc(db, "calls", rid);
+    const label = data.withVideo ? "Video Call" : "Audio Call";
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: data.withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
+      });
+    } catch (_) { return alert("Please allow camera and microphone permissions."); }
+    $("localVideo").srcObject = localStream;
+    $("localVideo").classList.toggle("hidden", !data.withVideo);
+    $("callModal").classList.remove("hidden");
+    $("callPeerLabel").textContent = `${data.caller} • ${label}`;
+    $("callStateText").textContent = "Connecting...";
+
+    attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
+    await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+    remoteDescSet = true; await flushPendingCandidates();
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    await setDoc(callDoc, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" }, { merge: true });
+    listenRemoteCandidates(callDoc, "callerCandidates");
+  }
+
+  $("acceptCallBtn").onclick = acceptPendingCall;
+  $("declineCallBtn").onclick = async () => {
+    const rid = pendingIncomingCall?.rid || activeRoomId;
+    pendingIncomingCall = null;
+    $("incomingBanner").classList.add("hidden");
+    if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
+  };
 
   function listenForCalls(rid) {
     if (unsubCall) unsubCall();
@@ -508,29 +593,18 @@
     unsubCall = onSnapshot(callDoc, async (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
-      if (data.status === "ended") { cleanupCallUI(); return; }
+      if (data.status === "ended") {
+        pendingIncomingCall = null;
+        $("incomingBanner").classList.add("hidden");
+        cleanupCallUI();
+        return;
+      }
       if (data.status === "calling" && data.callee === me.phone && !pc) {
         const label = data.withVideo ? "Video Call" : "Audio Call";
-        if (!confirm(`Incoming ${label} from ${data.caller}. Answer?`)) return;
-        activeRoomId = rid;
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: data.withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false
-          });
-        } catch (_) { return alert("Please allow camera and microphone permissions."); }
-        $("localVideo").srcObject = localStream;
-        $("localVideo").classList.toggle("hidden", !data.withVideo);
-        $("callModal").classList.remove("hidden");
-        $("callPeerLabel").textContent = `${data.caller} • ${label}`;
-        $("callStateText").textContent = "Connecting...";
-
-        attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
-        await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-        remoteDescSet = true; await flushPendingCandidates();
-        const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
-        await setDoc(callDoc, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" }, { merge: true });
-        listenRemoteCandidates(callDoc, "callerCandidates");
+        pendingIncomingCall = { rid, data };
+        $("incomingTitle").textContent = `Incoming ${label}`;
+        $("incomingSub").textContent = `From ${data.caller}`;
+        $("incomingBanner").classList.remove("hidden");
       }
       if (data.answer && pc && !remoteDescSet) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
