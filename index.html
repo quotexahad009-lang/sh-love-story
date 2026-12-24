@@ -786,7 +786,8 @@
             const file = new File([blob], "voice.webm", { type: mime });
             const url = await uploadToFirebaseStorage("voice", file, "Sending voice");
             await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: url });
-          } catch (_) {
+          } catch (err) {
+            console.error("Storage voice upload error:", err);
             const reader = new FileReader();
             reader.onload = async () => {
               await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: reader.result });
@@ -826,8 +827,9 @@
         mediaType: isVid ? "video" : "image",
         mediaUrl: url
       });
-    } catch (_) {
-      alert("Upload failed. Enable Firebase Storage and check Storage Rules.");
+    } catch (err) {
+      console.error("Storage upload error:", err);
+      alert(`Upload failed: ${err?.code || err?.message || "unknown error"}`);
     } finally {
       watchPeerPresence(activePeer);
       e.target.value = "";
