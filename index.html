@@ -44,17 +44,17 @@
     .emoji-btn:hover { background:var(--card2); }
     .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
 
-    /* Messenger-style full-screen call modal */
     .call-modal { position:fixed; inset:0; background:radial-gradient(circle at top,#4c1828,#1a0a12 72%); z-index:50; display:flex; flex-direction:column; overflow:hidden; }
     .call-topbar { position:relative; z-index:3; padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(to bottom,rgba(0,0,0,.62),transparent); }
     .call-peer-name { font-weight:700; font-size:18px; line-height:1.2; }
     .call-meta { font-size:12px; color:rgba(255,245,248,.85); margin-top:2px; }
     .videos { position:absolute; inset:0; background:#14070e; }
-    video#remoteVideo { width:100%; height:100%; object-fit:cover; }
+    .videos video.main-view { width:100%; height:100%; object-fit:cover; }
     .call-center-badge { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); z-index:2; display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
     .call-avatar { width:92px; height:92px; border-radius:999px; background:rgba(255,255,255,.12); border:2px solid rgba(255,133,179,.5); display:grid; place-items:center; font-size:30px; font-weight:800; color:#fff; backdrop-filter:blur(6px); }
-    .call-pip { position:absolute; right:16px; top:84px; width:108px; height:164px; border-radius:16px; overflow:hidden; border:2px solid rgba(255,255,255,.28); background:#000; z-index:4; box-shadow:0 10px 26px rgba(0,0,0,.5); }
-    video#localVideo { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+    .call-pip { position:absolute; right:16px; top:84px; width:108px; height:164px; border-radius:16px; overflow:hidden; border:2px solid rgba(255,255,255,.28); background:#000; z-index:4; box-shadow:0 10px 26px rgba(0,0,0,.5); cursor:pointer; }
+    .call-pip video { width:100%; height:100%; object-fit:cover; }
+    .mirror { transform:scaleX(-1); }
     .call-dock { position:relative; z-index:4; margin-top:auto; padding:18px 16px 28px; display:flex; justify-content:space-around; align-items:center; gap:10px; background:linear-gradient(to top,rgba(0,0,0,.78),transparent); }
     .dock-btn { width:54px; height:54px; border-radius:999px; padding:0; display:grid; place-items:center; font-size:20px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.18); color:#fff; backdrop-filter:blur(8px); }
     .dock-btn.active { background:#fff; color:#1a0a12; }
@@ -145,8 +145,8 @@
 </div>
 
 <div class="call-modal hidden" id="callModal">
-  <div class="videos">
-    <video id="remoteVideo" autoplay playsinline></video>
+  <div class="videos" id="mainVideoStage">
+    <video id="remoteVideo" class="main-view" autoplay playsinline></video>
     <audio id="remoteAudio" autoplay playsinline></audio>
   </div>
 
@@ -164,8 +164,8 @@
     <div class="call-meta" id="remoteMediaHint">Waiting for remote video...</div>
   </div>
 
-  <div class="call-pip" id="localPipBox">
-    <video id="localVideo" autoplay playsinline muted></video>
+  <div class="call-pip" id="localPipBox" title="Tap to swap">
+    <video id="localVideo" class="mirror" autoplay playsinline muted></video>
   </div>
 
   <div class="call-dock">
@@ -275,6 +275,7 @@
   let pendingIncomingCall = null;
   let dismissedCallIds = new Set();
   let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none";
+  let isSwapped = false;
   let callTimerInterval = null, callSeconds = 0;
 
   function formatDuration(sec) {
@@ -652,6 +653,43 @@
     $("remoteAvatarBadge").classList.toggle("hidden", hasVideo);
   }
 
+  function applyVideoSwapLayout() {
+    const stage = $("mainVideoStage");
+    const pip = $("localPipBox");
+    const rv = $("remoteVideo");
+    const lv = $("localVideo");
+    stage.innerHTML = "";
+    pip.innerHTML = "";
+    const audioEl = document.createElement("audio");
+    audioEl.id = "remoteAudio";
+    audioEl.autoplay = true;
+    audioEl.playsInline = true;
+    audioEl.srcObject = remoteStream || null;
+    audioEl.muted = isSpeakerOff;
+    stage.appendChild(audioEl);
+
+    if (isSwapped) {
+      lv.className = "main-view" + (facingMode === "user" ? " mirror" : "");
+      rv.className = facingMode === "user" ? "mirror" : "";
+      stage.appendChild(lv);
+      pip.appendChild(rv);
+    } else {
+      rv.className = "main-view";
+      lv.className = facingMode === "user" ? "mirror" : "";
+      stage.appendChild(rv);
+      pip.appendChild(lv);
+    }
+    rv.play().catch(() => {});
+    lv.play().catch(() => {});
+    audioEl.play().catch(() => {});
+  }
+
+  $("localPipBox").onclick = () => {
+    if ($("localPipBox").classList.contains("hidden")) return;
+    isSwapped = !isSwapped;
+    applyVideoSwapLayout();
+  };
+
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
     remoteDescSet = false; pendingCandidates = []; selectedIceType = "none";
     remoteStream = new MediaStream();
@@ -741,18 +779,18 @@
     try {
       return await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: withVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: mode } : false
+        video: withVideo ? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 }, facingMode: mode } : false
       });
     } catch (_) {
       if (withVideo) {
-        try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); } catch (_) {}
+        try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: mode } }); } catch (_) {}
       }
       return null;
     }
   }
 
   function setupCallModalUI(peerPhone, label, withVideo) {
-    facingMode = "user";
+    facingMode = "user"; isSwapped = false;
     isMuted = false; isCamOff = !withVideo; isSpeakerOff = false;
     $("callAvatarLetters").textContent = (peerPhone || "SH").slice(-2).toUpperCase();
     $("remoteMediaHint").textContent = withVideo ? "Waiting for remote video..." : "Audio call in progress...";
@@ -766,6 +804,7 @@
     $("muteLabel").textContent = "Mic On";
     $("toggleSpeakerBtn").classList.remove("active");
     $("spkLabel").textContent = "Speaker";
+    applyVideoSwapLayout();
     $("callModal").classList.remove("hidden");
   }
 
@@ -846,17 +885,18 @@
     facingMode = facingMode === "user" ? "environment" : "user";
     try {
       const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode },
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode },
         audio: false
       });
       const nextTrack = nextStream.getVideoTracks()[0];
       const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
       if (sender && nextTrack) await sender.replaceTrack(nextTrack);
       localStream.getVideoTracks().forEach((t) => t.stop());
-      localStream.removeTrack?.(localStream.getVideoTracks()[0]);
+      const oldTracks = [...localStream.getVideoTracks()];
+      oldTracks.forEach((t) => localStream.removeTrack(t));
       if (nextTrack) localStream.addTrack(nextTrack);
       $("localVideo").srcObject = localStream;
-      $("localVideo").style.transform = facingMode === "user" ? "scaleX(-1)" : "none";
+      applyVideoSwapLayout();
     } catch (_) {}
   };
 
@@ -881,6 +921,7 @@
   function cleanupCallUI() {
     stopRingtone();
     stopCallTimer();
+    isSwapped = false;
     if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
     if (pc) { pc.close(); pc = null; }
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
@@ -890,6 +931,7 @@
     $("remoteAvatarBadge").classList.remove("hidden");
     $("callStateText").textContent = "Connecting";
     if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: waiting";
+    applyVideoSwapLayout();
     $("callModal").classList.add("hidden");
   }
 
