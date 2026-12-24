@@ -30,17 +30,19 @@
     .contact { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:14px; cursor:pointer; gap:10px; }
     .avatar { width:40px; height:40px; border-radius:12px; background:var(--card2); border:1px solid var(--border); display:grid; place-items:center; font-weight:700; color:var(--accent); flex-shrink:0; }
     .chat-box { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:rgba(10,6,14,.55); border-radius:16px; border:1px solid var(--border); max-height:56dvh; }
-    .msg-wrap { display:flex; flex-direction:column; gap:3px; max-width:82%; }
-    .msg-wrap.me { align-self:flex-end; align-items:flex-end; }
-    .msg-wrap.them { align-self:flex-start; align-items:flex-start; }
-    .msg { padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; width:fit-content; max-width:100%; }
+    .msg-wrap { display:flex; align-items:center; gap:8px; max-width:88%; user-select:none; -webkit-user-select:none; }
+    .msg-wrap.me { align-self:flex-end; flex-direction:row-reverse; }
+    .msg-wrap.them { align-self:flex-start; }
+    .msg-check { width:20px; height:20px; border-radius:999px; border:2px solid var(--accent); display:grid; place-items:center; font-size:11px; font-weight:800; flex-shrink:0; background:transparent; color:#fff; }
+    .msg-wrap.selected .msg-check { background:var(--accent); }
+    .msg-wrap.selected .msg { outline:2px solid var(--ok); }
+    .msg { padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; width:fit-content; max-width:100%; cursor:pointer; }
     .msg.me { background:linear-gradient(135deg,var(--accent),#b83276); }
     .msg.them { background:var(--card2); border:1px solid var(--border); }
     .msg.deleted { font-style:italic; opacity:.75; background:rgba(255,255,255,.06); border:1px dashed var(--border); }
     .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
     .msg audio { width:220px; max-width:100%; margin-top:6px; display:block; }
-    .msg-actions { display:flex; gap:6px; font-size:11px; }
-    .msg-actions button { padding:2px 7px; font-size:10px; border-radius:8px; background:rgba(255,255,255,.08); color:var(--muted); }
+    .select-bar { background:#2a142d; border:1px solid var(--accent); border-radius:14px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
     .composer { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
     .voice-btn.recording { background:var(--danger); animation:pulse 1s infinite; }
     @keyframes pulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.06);} }
@@ -123,6 +125,16 @@
         <button class="ghost sm" id="backHomeBtn">Back</button>
       </div>
     </div>
+
+    <div class="select-bar hidden" id="selectBar">
+      <div style="font-size:13px;font-weight:700;" id="selectedCountText">0 marked</div>
+      <div class="row">
+        <button type="button" class="ghost sm" id="delForMeBtn">Delete for me</button>
+        <button type="button" class="danger sm" id="delForEveryoneBtn">Delete for everyone</button>
+        <button type="button" class="ghost sm" id="cancelSelectBtn">Cancel</button>
+      </div>
+    </div>
+
     <div class="chat-box" id="messagesBox"></div>
 
     <div class="emoji-panel hidden" id="emojiPanel">
@@ -288,8 +300,63 @@
   let isSwapped = false;
   let callTimerInterval = null, callSeconds = 0;
 
+  // Selection / Mark state
+  let selectionMode = false;
+  let selectedMessages = new Map(); // msgId -> { sender }
+  let latestRoomMessages = [];
+
   // Voice recording state
   let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
+
+  function updateSelectBar() {
+    const count = selectedMessages.size;
+    $("selectBar").classList.toggle("hidden", !selectionMode);
+    $("selectedCountText").textContent = `${count} marked`;
+    const hasOthersMsg = Array.from(selectedMessages.values()).some((m) => m.sender !== me?.phone);
+    $("delForEveryoneBtn").classList.toggle("hidden", count === 0 || hasOthersMsg);
+    $("delForMeBtn").classList.toggle("hidden", count === 0);
+  }
+
+  function exitSelectionMode() {
+    selectionMode = false;
+    selectedMessages.clear();
+    updateSelectBar();
+    renderMessagesList();
+  }
+
+  function toggleMessageMark(msgId, sender) {
+    if (!selectionMode) selectionMode = true;
+    if (selectedMessages.has(msgId)) {
+      selectedMessages.delete(msgId);
+      if (selectedMessages.size === 0) selectionMode = false;
+    } else {
+      selectedMessages.set(msgId, { sender });
+    }
+    updateSelectBar();
+    renderMessagesList();
+  }
+
+  $("cancelSelectBtn").onclick = exitSelectionMode;
+
+  $("delForMeBtn").onclick = async () => {
+    if (!activeRoomId || !selectedMessages.size) return;
+    const ids = Array.from(selectedMessages.keys());
+    await Promise.all(ids.map((id) =>
+      setDoc(doc(db, "rooms", activeRoomId, "messages", id), { deletedFor: { [me.phone]: true } }, { merge: true }).catch(() => {})
+    ));
+    exitSelectionMode();
+  };
+
+  $("delForEveryoneBtn").onclick = async () => {
+    if (!activeRoomId || !selectedMessages.size) return;
+    const entries = Array.from(selectedMessages.entries()).filter(([, meta]) => meta.sender === me.phone);
+    await Promise.all(entries.map(([id]) =>
+      updateDoc(doc(db, "rooms", activeRoomId, "messages", id), {
+        deletedForEveryone: true, text: "", mediaType: null, mediaUrl: null, mediaData: null, deletedAt: serverTimestamp()
+      }).catch(() => {})
+    ));
+    exitSelectionMode();
+  };
 
   function getPeerLabel(phone) {
     const p = normPhone(phone);
@@ -549,93 +616,95 @@
     loadContacts();
   };
 
-  async function deleteMessageForMe(rid, msgId) {
-    try {
-      await setDoc(doc(db, "rooms", rid, "messages", msgId), {
-        deletedFor: { [me.phone]: true }
-      }, { merge: true });
-    } catch (_) {
-      alert("Could not delete for you.");
-    }
-  }
+  function renderMessagesList() {
+    const box = $("messagesBox");
+    const prevScroll = box.scrollTop;
+    const wasAtBottom = box.scrollHeight - box.clientHeight <= prevScroll + 40;
+    box.innerHTML = "";
 
-  async function deleteMessageForEveryone(rid, msgId, sender) {
-    if (sender !== me.phone) return alert("You can only unsend your own messages.");
-    try {
-      await updateDoc(doc(db, "rooms", rid, "messages", msgId), {
-        deletedForEveryone: true,
-        text: "",
-        mediaType: null,
-        mediaUrl: null,
-        mediaData: null,
-        deletedAt: serverTimestamp()
+    latestRoomMessages.forEach(({ id, m }) => {
+      const isMe = m.sender === me.phone;
+      if (m.deletedFor && m.deletedFor[me.phone]) return;
+
+      const isSelected = selectedMessages.has(id);
+      const wrap = document.createElement("div");
+      wrap.className = `msg-wrap ${isMe ? "me" : "them"} ${isSelected ? "selected" : ""}`;
+
+      if (selectionMode && !m.deletedForEveryone) {
+        const chk = document.createElement("div");
+        chk.className = "msg-check";
+        chk.textContent = isSelected ? "✓" : "";
+        chk.onclick = () => toggleMessageMark(id, m.sender);
+        wrap.appendChild(chk);
+      }
+
+      const div = document.createElement("div");
+      if (m.deletedForEveryone) {
+        div.className = "msg deleted";
+        div.textContent = isMe ? "You unsent a message" : "This message was unsent";
+        wrap.appendChild(div);
+        box.appendChild(wrap);
+        return;
+      }
+
+      div.className = `msg ${isMe ? "me" : "them"}`;
+      if (m.text) div.textContent = m.text;
+      const src = m.mediaUrl || m.mediaData;
+      if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
+      if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
+      if (m.mediaType === "audio" && src) { const aud = document.createElement("audio"); aud.src = src; aud.controls = true; aud.preload = "metadata"; div.appendChild(aud); }
+
+      let pressTimer = null, longPressed = false;
+      const startPress = () => {
+        longPressed = false;
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
+          toggleMessageMark(id, m.sender);
+        }, 450);
+      };
+      const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+
+      div.addEventListener("pointerdown", startPress);
+      div.addEventListener("pointerup", cancelPress);
+      div.addEventListener("pointercancel", cancelPress);
+      div.addEventListener("pointerleave", cancelPress);
+      div.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        toggleMessageMark(id, m.sender);
       });
-    } catch (_) {
-      alert("Could not delete for everyone.");
-    }
+      div.onclick = () => {
+        if (longPressed) { longPressed = false; return; }
+        if (selectionMode) toggleMessageMark(id, m.sender);
+      };
+
+      wrap.appendChild(div);
+      box.appendChild(wrap);
+    });
+
+    if (wasAtBottom) box.scrollTop = box.scrollHeight;
   }
 
   async function openChat(peerPhone, peerName = "") {
     activePeer = peerPhone;
     activePeerName = peerName || getPeerLabel(peerPhone);
     $("chatPeerTitle").textContent = `${activePeerName} (${peerPhone})`;
+    exitSelectionMode();
     showScreen("chat"); watchPeerPresence(peerPhone);
     const rid = roomIdFor(me.phone, peerPhone);
     activeRoomId = rid;
     watchCallRoomGlobal(rid);
     if (unsubMsgs) unsubMsgs();
     unsubMsgs = onSnapshot(query(collection(db, "rooms", rid, "messages"), orderBy("createdAt", "asc")), (snap) => {
-      const box = $("messagesBox"); box.innerHTML = "";
-      snap.forEach((d) => {
-        const m = d.data();
-        const isMe = m.sender === me.phone;
-        if (m.deletedFor && m.deletedFor[me.phone]) return;
-
-        const wrap = document.createElement("div");
-        wrap.className = `msg-wrap ${isMe ? "me" : "them"}`;
-
-        const div = document.createElement("div");
-        if (m.deletedForEveryone) {
-          div.className = `msg deleted`;
-          div.textContent = isMe ? "You unsent a message" : "This message was unsent";
-          wrap.appendChild(div);
-          box.appendChild(wrap);
-          return;
-        }
-
-        div.className = `msg ${isMe ? "me" : "them"}`;
-        if (m.text) div.textContent = m.text;
-        const src = m.mediaUrl || m.mediaData;
-        if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
-        if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
-        if (m.mediaType === "audio" && src) { const aud = document.createElement("audio"); aud.src = src; aud.controls = true; aud.preload = "metadata"; div.appendChild(aud); }
-        wrap.appendChild(div);
-
-        const actions = document.createElement("div");
-        actions.className = "msg-actions";
-        const delMeBtn = document.createElement("button");
-        delMeBtn.type = "button";
-        delMeBtn.textContent = "Delete for me";
-        delMeBtn.onclick = () => deleteMessageForMe(rid, d.id);
-        actions.appendChild(delMeBtn);
-
-        if (isMe) {
-          const delAllBtn = document.createElement("button");
-          delAllBtn.type = "button";
-          delAllBtn.textContent = "Delete for everyone";
-          delAllBtn.onclick = () => deleteMessageForEveryone(rid, d.id, m.sender);
-          actions.appendChild(delAllBtn);
-        }
-        wrap.appendChild(actions);
-        box.appendChild(wrap);
-      });
-      box.scrollTop = box.scrollHeight;
+      latestRoomMessages = snap.docs.map((d) => ({ id: d.id, m: d.data() }));
+      renderMessagesList();
     });
   }
 
   $("backHomeBtn").onclick = () => {
     if (unsubMsgs) unsubMsgs();
     if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
+    exitSelectionMode();
     $("emojiPanel").classList.add("hidden");
     activePeer = null; activePeerName = ""; showScreen("home"); loadContacts();
   };
@@ -653,7 +722,7 @@
     $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
-  function uploadWithProgress(endpoint, formData, onProgress, resourceType = "auto") {
+  function uploadWithProgress(endpoint, formData, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint);
