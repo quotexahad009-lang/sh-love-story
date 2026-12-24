@@ -220,7 +220,6 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
   import { getFirestore, doc, setDoc, updateDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
-  import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCNDtV1QmwVc7eWzMnJQUBUfQe6QUrZv5M",
@@ -233,6 +232,10 @@
     measurementId: "G-K234FYJD5P"
   };
 
+  // Optional Cloudinary unsigned upload config (for HD photos + videos without Blaze)
+  const CLOUD_NAME = "";
+  const UPLOAD_PRESET = "sh_unsigned";
+
   // Optional TURN credentials for Wi-Fi + mobile data WebRTC calls
   const TURN_USERNAME = "";
   const TURN_PASSWORD = "";
@@ -240,7 +243,6 @@
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const rtdb = getDatabase(app);
-  const storage = getStorage(app);
 
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
@@ -748,24 +750,74 @@
     $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
-  function uploadToFirebaseStorage(folder, file, label) {
+  function uploadToCloudinary(file, isVid) {
     return new Promise((resolve, reject) => {
-      const safeName = `${Date.now()}_${(file.name || "media").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const refObj = storageRef(storage, `rooms/${roomIdFor(me.phone, activePeer)}/${folder}/${safeName}`);
-      const task = uploadBytesResumable(refObj, file, { contentType: file.type || "application/octet-stream" });
-      task.on(
-        "state_changed",
-        (snap) => {
-          const pct = snap.totalBytes ? Math.round((snap.bytesTransferred / snap.totalBytes) * 100) : 0;
-          $("callStatus").textContent = `${label}... ${pct}%`;
-        },
-        (err) => reject(err),
-        async () => {
-          const url = await getDownloadURL(task.snapshot.ref);
-          resolve(url);
+      if (!CLOUD_NAME || !UPLOAD_PRESET) return reject(new Error("no_cloudinary"));
+      const xhr = new XMLHttpRequest();
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("upload_preset", UPLOAD_PRESET);
+      const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`;
+      xhr.open("POST", endpoint);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) {
+          $("callStatus").textContent = `Uploading HD media... ${Math.round((ev.loaded / ev.total) * 100)}%`;
         }
-      );
+      };
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || "{}");
+          if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) resolve(data.secure_url);
+          else reject(new Error("cloudinary_failed"));
+        } catch (_) { reject(new Error("cloudinary_parse_failed")); }
+      };
+      xhr.onerror = () => reject(new Error("cloudinary_network_failed"));
+      xhr.send(fd);
     });
+  }
+
+  function compressImageToDataUrl(file, maxSide = 900, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let { width, height } = img;
+        if (width > height && width > maxSide) {
+          height = Math.round((height * maxSide) / width);
+          width = maxSide;
+        } else if (height > maxSide) {
+          width = Math.round((width * maxSide) / height);
+          height = maxSide;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length > 780000) {
+          resolve(canvas.toDataURL("image/jpeg", 0.5));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("img_load_failed")); };
+      img.src = url;
+    });
+  }
+
+  // Spark plan fallback: compresses image & avoids throwing on missing CLOUD_NAME
+  async function uploadMediaSmart(file, isVid) {
+    if (CLOUD_NAME && UPLOAD_PRESET) {
+      const url = await uploadToCloudinary(file, isVid);
+      return { url };
+    }
+    if (!isVid) {
+      $("callStatus").textContent = "Compressing photo (Spark fallback)...";
+      return { dataUrl: await compressImageToDataUrl(file, 800, 0.65) };
+    }
+    throw new Error("Video upload needs CLOUD_NAME & UPLOAD_PRESET (Firebase Storage requires Blaze)");
   }
 
   $("voiceBtn").onclick = async () => {
@@ -784,10 +836,9 @@
 
           try {
             const file = new File([blob], "voice.webm", { type: mime });
-            const url = await uploadToFirebaseStorage("voice", file, "Sending voice");
+            const url = await uploadToCloudinary(file, true);
             await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: url });
-          } catch (err) {
-            console.error("Storage voice upload error:", err);
+          } catch (_) {
             const reader = new FileReader();
             reader.onload = async () => {
               await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: reader.result });
@@ -821,15 +872,22 @@
     }
     $("callStatus").textContent = "Uploading HD media... 0%";
     try {
-      const url = await uploadToFirebaseStorage(isVid ? "videos" : "images", file, "Uploading HD media");
-      await sendMessage({
-        text: isVid ? "HD Video" : "HD Photo",
-        mediaType: isVid ? "video" : "image",
-        mediaUrl: url
-      });
+      const res = await uploadMediaSmart(file, isVid);
+      if (res.url) {
+        await sendMessage({
+          text: isVid ? "HD Video" : "HD Photo",
+          mediaType: isVid ? "video" : "image",
+          mediaUrl: res.url
+        });
+      } else if (res.dataUrl) {
+        await sendMessage({
+          text: "Compressed Photo",
+          mediaType: "image",
+          mediaData: res.dataUrl
+        });
+      }
     } catch (err) {
-      console.error("Storage upload error:", err);
-      alert(`Upload failed: ${err?.code || err?.message || "unknown error"}`);
+      alert(err?.message || "Firebase Storage is disabled on Spark plan. Set CLOUD_NAME & UPLOAD_PRESET for HD video.");
     } finally {
       watchPeerPresence(activePeer);
       e.target.value = "";
