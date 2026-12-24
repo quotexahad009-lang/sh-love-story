@@ -135,7 +135,6 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
   import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
-  import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCNDtV1QmwVc7eWzMnJQUBUfQe6QUrZv5M",
@@ -148,10 +147,17 @@
     measurementId: "G-K234FYJD5P"
   };
 
+  // 1) Cloudinary unsigned upload config (free HD photo/video)
+  const CLOUD_NAME = "YOUR_CLOUD_NAME";
+  const UPLOAD_PRESET = "sh_unsigned";
+
+  // 2) TURN credentials for Wi-Fi + GP/Robi/Airtel/Banglalink mobile data
+  const TURN_USERNAME = "YOUR_TURN_USERNAME";
+  const TURN_PASSWORD = "YOUR_TURN_PASSWORD";
+
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const rtdb = getDatabase(app);
-  const storage = getStorage(app);
 
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
@@ -175,10 +181,7 @@
       btn.type = "button";
       btn.className = `emoji-tab ${cat === activeEmojiCat ? "active" : ""}`;
       btn.textContent = cat;
-      btn.onclick = () => {
-        activeEmojiCat = cat;
-        initEmojiPicker();
-      };
+      btn.onclick = () => { activeEmojiCat = cat; initEmojiPicker(); };
       tabsEl.appendChild(btn);
     });
 
@@ -390,25 +393,49 @@
   $("mediaInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file || !activePeer) return;
     const isVid = file.type.startsWith("video/");
-    if (file.size > 80 * 1024 * 1024) return alert("Please select an HD file under 80 MB.");
+    if (CLOUD_NAME === "YOUR_CLOUD_NAME") {
+      e.target.value = "";
+      return alert("Set CLOUD_NAME and UPLOAD_PRESET in index.html for HD photo/video upload.");
+    }
     $("callStatus").textContent = "Uploading HD media...";
     try {
-      const rid = roomIdFor(me.phone, activePeer);
-      const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const fileRef = storageRef(storage, `rooms/${rid}/${safeName}`);
-      await uploadBytes(fileRef, file, { contentType: file.type });
-      const url = await getDownloadURL(fileRef);
-      await sendMessage({ text: isVid ? "HD Video" : "HD Photo", mediaType: isVid ? "video" : "image", mediaUrl: url });
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("upload_preset", UPLOAD_PRESET);
+      const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`;
+      const res = await fetch(endpoint, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.secure_url) throw new Error("Upload failed");
+      await sendMessage({
+        text: isVid ? "HD Video" : "HD Photo",
+        mediaType: isVid ? "video" : "image",
+        mediaUrl: data.secure_url
+      });
       watchPeerPresence(activePeer);
     } catch (_) {
-      alert("Upload failed. Check Firebase Storage rules.");
+      alert("Upload failed. Check Cloudinary CLOUD_NAME and unsigned UPLOAD_PRESET.");
       watchPeerPresence(activePeer);
     } finally {
       e.target.value = "";
     }
   };
 
-  const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  const iceServers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ];
+  if (TURN_USERNAME !== "YOUR_TURN_USERNAME" && TURN_PASSWORD !== "YOUR_TURN_PASSWORD") {
+    iceServers.push({
+      urls: [
+        "turn:a.relay.metered.ca:80",
+        "turn:a.relay.metered.ca:443",
+        "turns:a.relay.metered.ca:443?transport=tcp"
+      ],
+      username: TURN_USERNAME,
+      credential: TURN_PASSWORD
+    });
+  }
+  const rtcConfig = { iceServers, iceTransportPolicy: "all" };
 
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
     remoteDescSet = false; pendingCandidates = [];
@@ -418,6 +445,14 @@
       const remoteEl = $("remoteVideo");
       if (ev.streams && ev.streams[0]) { remoteEl.srcObject = ev.streams[0]; remoteEl.play().catch(() => {}); }
       $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
+    };
+    pc.oniceconnectionstatechange = () => {
+      const st = pc?.iceConnectionState;
+      if (st === "connected" || st === "completed") {
+        $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
+      } else if (st === "failed" || st === "disconnected") {
+        $("callStateText").textContent = "Reconnecting... (Check TURN)";
+      }
     };
     pc.onicecandidate = (ev) => {
       if (ev.candidate) addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON());
@@ -446,6 +481,7 @@
 
   async function startCall(withVideo) {
     if (!activePeer) return;
+    cleanupCallUI();
     const rid = roomIdFor(me.phone, activePeer); activeRoomId = rid;
     const callDoc = doc(db, "calls", rid);
     try {
