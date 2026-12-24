@@ -9,17 +9,17 @@
     * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
     body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#28132b,var(--bg) 60%); color:var(--text); min-height:100dvh; display:flex; justify-content:center; }
     .app { width:100%; max-width:460px; min-height:100dvh; background:rgba(20,12,26,.95); display:flex; flex-direction:column; border-left:1px solid var(--border); border-right:1px solid var(--border); }
-    header { padding:14px 16px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; }
-    .brand { display:flex; align-items:center; gap:10px; }
-    .logo { width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg,var(--accent),#9b2c6b); display:grid; place-items:center; font-weight:800; }
-    .title { font-weight:700; font-size:16px; }
-    .sub { font-size:11px; color:var(--muted); }
+    header { padding:14px 16px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; gap:8px; }
+    .brand { display:flex; align-items:center; gap:10px; min-width:0; }
+    .logo { width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg,var(--accent),#9b2c6b); display:grid; place-items:center; font-weight:800; flex-shrink:0; }
+    .title { font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .sub { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     button, input { font:inherit; border-radius:12px; border:1px solid var(--border); outline:none; }
     button { background:var(--accent); color:#fff; font-weight:600; padding:10px 14px; cursor:pointer; }
     button.ghost { background:var(--card2); color:var(--text); }
     button.danger { background:var(--danger); }
     button.ok { background:var(--ok); color:#081610; }
-    button.sm { padding:7px 10px; font-size:12px; border-radius:10px; }
+    button.sm { padding:7px 10px; font-size:12px; border-radius:10px; white-space:nowrap; }
     input { background:var(--bg); color:var(--text); padding:11px 13px; width:100%; }
     .screen { padding:16px; flex:1; display:flex; flex-direction:column; gap:12px; }
     .hidden { display:none !important; }
@@ -34,6 +34,10 @@
     .msg-col { display:flex; flex-direction:column; max-width:88%; }
     .msg-col.me { align-self:flex-end; align-items:flex-end; }
     .msg-col.them { align-self:flex-start; align-items:flex-start; }
+    .msg-col.call-log { align-self:center; align-items:center; max-width:95%; }
+    .call-log-pill { background:rgba(255,255,255,.08); border:1px solid var(--border); border-radius:999px; padding:6px 12px; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+    .call-log-pill.missed { color:#ff94a8; border-color:rgba(255,92,119,.35); }
+    .call-log-pill.ok { color:#9df3cf; border-color:rgba(56,217,150,.35); }
     .msg-wrap { display:flex; align-items:flex-end; gap:6px; max-width:100%; user-select:none; -webkit-user-select:none; }
     .msg-wrap.me { flex-direction:row-reverse; }
     .peer-bubble-avatar { width:24px; height:24px; border-radius:999px; border:1px solid var(--border); background:var(--card2); color:var(--accent); display:grid; place-items:center; font-size:9px; font-weight:800; overflow:hidden; flex-shrink:0; }
@@ -64,6 +68,11 @@
     .emoji-btn { background:transparent; border:none; padding:6px; font-size:20px; border-radius:8px; }
     .emoji-btn:hover { background:var(--card2); }
     .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
+
+    .history-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; background:var(--card); border:1px solid var(--border); border-radius:14px; }
+    .history-badge { font-size:11px; padding:3px 8px; border-radius:999px; background:var(--card2); color:var(--muted); }
+    .history-badge.missed { color:#ff94a8; border:1px solid rgba(255,92,119,.35); }
+    .history-badge.ok { color:#9df3cf; border:1px solid rgba(56,217,150,.35); }
 
     .call-modal { position:fixed; inset:0; background:radial-gradient(circle at top,#4c1828,#1a0a12 72%); z-index:50; display:flex; flex-direction:column; overflow:hidden; }
     .call-topbar { position:relative; z-index:3; padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(to bottom,rgba(0,0,0,.62),transparent); }
@@ -123,6 +132,17 @@
       <input id="searchInput" type="search" placeholder="Search saved contacts by name or number..." />
     </div>
     <div id="contactsList" class="col" style="flex:1;"></div>
+  </section>
+
+  <section class="screen hidden" id="callsScreen">
+    <div class="card row" style="justify-content:space-between;">
+      <div>
+        <div style="font-weight:700;">Call History</div>
+        <div class="sub">Recent audio & video calls with numbers</div>
+      </div>
+      <button class="ghost sm" id="backFromCallsBtn">Back</button>
+    </div>
+    <div id="callHistoryList" class="col" style="flex:1;"></div>
   </section>
 
   <section class="screen hidden" id="chatScreen">
@@ -246,6 +266,7 @@
   const UPLOAD_PRESET = "sh_unsigned";
   const TURN_USERNAME = "";
   const TURN_PASSWORD = "";
+  const NO_ANSWER_TIMEOUT_MS = 30000;
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
@@ -329,7 +350,7 @@
   let me = JSON.parse(localStorage.getItem("sh_me") || "null");
   let activePeer = null, activePeerName = "", activePeerPhoto = "", activeRoomId = null, cachedContacts = [];
   let peerOnline = false;
-  let unsubMsgs = null, unsubPeerStatus = null, unsubCandidates = null;
+  let unsubMsgs = null, unsubPeerStatus = null, unsubCandidates = null, unsubCallHistory = null;
   let globalCallUnsubs = new Map();
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
   let pendingIncomingCall = null;
@@ -337,6 +358,8 @@
   let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none";
   let isSwapped = false;
   let callTimerInterval = null, callSeconds = 0;
+  let noAnswerTimer = null;
+  let currentCallMeta = null; // { rid, peerPhone, withVideo, direction, connected, logged }
 
   let selectionMode = false;
   let selectedMessages = new Map();
@@ -451,6 +474,10 @@
     if ($("callTimerText")) $("callTimerText").textContent = "00:00";
   }
 
+  function clearNoAnswerTimer() {
+    if (noAnswerTimer) { clearTimeout(noAnswerTimer); noAnswerTimer = null; }
+  }
+
   let ringCtx = null, ringInterval = null;
   function startRingtone() {
     stopRingtone();
@@ -483,7 +510,6 @@
     } catch (_) {}
   }
 
-  // Offline / data-off "tut-tut" tone
   function startUnavailableTone() {
     stopRingtone();
     try {
@@ -543,11 +569,106 @@
     try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {}
   }
 
+  async function recordCallLog({ rid, peerPhone, withVideo, direction, status, durationSec = 0 }) {
+    if (!me || !peerPhone || !rid) return;
+    const peerName = getPeerLabel(peerPhone);
+    const callType = withVideo ? "Video call" : "Audio call";
+    const summaryText =
+      status === "answered"
+        ? `${callType} • ${formatDuration(durationSec)}`
+        : status === "no_answer"
+          ? `${callType} • No answer`
+          : status === "declined"
+            ? `${callType} • Declined`
+            : `${callType} • Missed`;
+
+    // Chat timeline log
+    await addDoc(collection(db, "rooms", rid, "messages"), {
+      sender: me.phone,
+      to: peerPhone,
+      text: summaryText,
+      msgType: "call_log",
+      callType: withVideo ? "video" : "audio",
+      callStatus: status,
+      durationSec,
+      direction,
+      deletedForEveryone: false,
+      deletedFor: {},
+      createdAt: serverTimestamp()
+    }).catch(() => {});
+
+    // User call history
+    await addDoc(collection(db, "users", me.phone, "callHistory"), {
+      peerPhone,
+      peerName,
+      withVideo,
+      direction,
+      status,
+      durationSec,
+      createdAt: serverTimestamp()
+    }).catch(() => {});
+  }
+
+  function startCallHistoryListener() {
+    if (unsubCallHistory) { unsubCallHistory(); unsubCallHistory = null; }
+    if (!me) return;
+    unsubCallHistory = onSnapshot(
+      query(collection(db, "users", me.phone, "callHistory"), orderBy("createdAt", "desc")),
+      (snap) => {
+        const list = $("callHistoryList");
+        if (!list) return;
+        list.innerHTML = "";
+        if (snap.empty) {
+          list.innerHTML = `<div class="empty">No calls yet.<br/>Audio & video call history will appear here.</div>`;
+          return;
+        }
+        snap.docs.forEach((d) => {
+          const item = d.data();
+          const row = document.createElement("div");
+          row.className = "history-item";
+          const kind = item.withVideo ? "Video call" : "Audio call";
+          const dir = item.direction === "incoming" ? "Incoming" : "Outgoing";
+          const statusLabel =
+            item.status === "answered"
+              ? `Answered • ${formatDuration(item.durationSec || 0)}`
+              : item.status === "no_answer"
+                ? "No answer"
+                : item.status === "declined"
+                  ? "Declined"
+                  : "Missed";
+          const badgeClass =
+            item.status === "answered" ? "history-badge ok" : "history-badge missed";
+
+          const left = document.createElement("div");
+          left.innerHTML = `<b>${item.peerName || item.peerPhone}</b><div class="sub">${item.peerPhone} • ${dir} ${kind}</div>`;
+          const right = document.createElement("div");
+          right.className = "row";
+          const badge = document.createElement("span");
+          badge.className = badgeClass;
+          badge.textContent = statusLabel;
+          const callBtn = document.createElement("button");
+          callBtn.className = "ghost sm";
+          callBtn.textContent = item.withVideo ? "Video" : "Audio";
+          callBtn.onclick = async () => {
+            await openChat(item.peerPhone, item.peerName || item.peerPhone);
+            startCall(!!item.withVideo);
+          };
+          right.appendChild(badge);
+          right.appendChild(callBtn);
+          row.appendChild(left);
+          row.appendChild(right);
+          list.appendChild(row);
+        });
+      }
+    );
+  }
+
   async function markIncomingMessagesDelivered(rid, docs) {
     if (!me) return;
     const updates = [];
     for (const d of docs) {
       const m = d.data();
+      if (m.msgType === "call_log") continue;
       if (m.sender !== me.phone && !m.deletedForEveryone && !m.delivered) {
         updates.push(updateDoc(d.ref, { delivered: true, deliveredAt: serverTimestamp() }).catch(() => {}));
       }
@@ -560,6 +681,7 @@
     const updates = [];
     for (const d of docs) {
       const m = d.data();
+      if (m.msgType === "call_log") continue;
       if (m.sender !== me.phone && !m.deletedForEveryone && !m.seen) {
         updates.push(updateDoc(d.ref, { delivered: true, seen: true, seenAt: serverTimestamp() }).catch(() => {}));
       }
@@ -592,6 +714,7 @@
   function showScreen(name) {
     $("authScreen").classList.toggle("hidden", name !== "auth");
     $("homeScreen").classList.toggle("hidden", name !== "home");
+    $("callsScreen").classList.toggle("hidden", name !== "calls");
     $("chatScreen").classList.toggle("hidden", name !== "chat");
   }
 
@@ -614,7 +737,19 @@
           $("incomingBanner").classList.add("hidden");
           stopRingtone();
         }
-        if (activeRoomId === rid) cleanupCallUI();
+        if (activeRoomId === rid && currentCallMeta && !currentCallMeta.logged) {
+          currentCallMeta.logged = true;
+          const status = currentCallMeta.connected ? "answered" : "missed";
+          recordCallLog({
+            rid,
+            peerPhone: currentCallMeta.peerPhone,
+            withVideo: currentCallMeta.withVideo,
+            direction: currentCallMeta.direction,
+            status,
+            durationSec: callSeconds
+          });
+          cleanupCallUI();
+        }
         return;
       }
 
@@ -631,6 +766,8 @@
       }
 
       if (data.answer && pc && !remoteDescSet && activeRoomId === rid) {
+        clearNoAnswerTimer();
+        if (currentCallMeta) currentCallMeta.connected = true;
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
         remoteDescSet = true;
         await flushPendingCandidates();
@@ -644,18 +781,36 @@
     $("headerActions").innerHTML = "";
     if (!me) { $("myPhoneLabel").textContent = "Please sign in"; return; }
     $("myPhoneLabel").textContent = `${me.name || "User"} • ${me.phone}`;
+
+    const histBtn = document.createElement("button");
+    histBtn.className = "ghost sm";
+    histBtn.textContent = "Call History";
+    histBtn.onclick = () => {
+      startCallHistoryListener();
+      showScreen("calls");
+    };
+
     const btn = document.createElement("button");
-    btn.className = "ghost sm"; btn.textContent = "Sign out";
+    btn.className = "ghost sm";
+    btn.textContent = "Sign out";
     btn.onclick = async () => {
       stopRingtone();
       clearGlobalCallListeners();
+      if (unsubCallHistory) { unsubCallHistory(); unsubCallHistory = null; }
       await setOfflineNow(me.phone);
       localStorage.removeItem("sh_me"); me = null; activePeer = null; activePeerName = ""; activePeerPhoto = "";
       if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
       showScreen("auth"); renderHeader();
     };
+
+    $("headerActions").appendChild(histBtn);
     $("headerActions").appendChild(btn);
   }
+
+  $("backFromCallsBtn").onclick = () => {
+    showScreen("home");
+    loadContacts();
+  };
 
   function renderContactList(items) {
     const list = $("contactsList"); list.innerHTML = "";
@@ -728,7 +883,7 @@
     const photoUrl = $("authPhoto").value.trim() || "";
     me = { phone, name, photoUrl }; localStorage.setItem("sh_me", JSON.stringify(me));
     await setDoc(doc(db, "users", phone), { phone, name, photoUrl, updatedAt: serverTimestamp() }, { merge: true });
-    startPresence(phone); renderHeader(); showScreen("home"); loadContacts();
+    startPresence(phone); startCallHistoryListener(); renderHeader(); showScreen("home"); loadContacts();
   };
 
   $("addContactBtn").onclick = async () => {
@@ -758,6 +913,7 @@
     let lastSeenMyIdx = -1;
     for (let i = visibleItems.length - 1; i >= 0; i--) {
       const m = visibleItems[i].m;
+      if (m.msgType === "call_log") continue;
       if (m.sender === me.phone && !m.deletedForEveryone) {
         if (lastMyVisibleIdx === -1) lastMyVisibleIdx = i;
         if (m.seen && lastSeenMyIdx === -1) lastSeenMyIdx = i;
@@ -768,6 +924,19 @@
     const peerPhoto = getPeerPhoto(activePeer);
 
     visibleItems.forEach(({ id, m }, idx) => {
+      if (m.msgType === "call_log") {
+        const col = document.createElement("div");
+        col.className = "msg-col call-log";
+        const pill = document.createElement("div");
+        const isOk = m.callStatus === "answered";
+        pill.className = `call-log-pill ${isOk ? "ok" : "missed"}`;
+        const icon = m.callType === "video" ? "🎥" : "📞";
+        pill.textContent = `${icon} ${m.text || "Call"}`;
+        col.appendChild(pill);
+        box.appendChild(col);
+        return;
+      }
+
       const isMe = m.sender === me.phone;
       const isSelected = selectedMessages.has(id);
 
@@ -779,7 +948,7 @@
 
       if (!isMe && !m.deletedForEveryone) {
         const prev = visibleItems[idx - 1]?.m;
-        const showPeerAvatar = !prev || prev.sender === me.phone || prev.deletedForEveryone;
+        const showPeerAvatar = !prev || prev.sender === me.phone || prev.deletedForEveryone || prev.msgType === "call_log";
         if (showPeerAvatar) {
           wrap.appendChild(createAvatarEl("peer-bubble-avatar", peerLabel, peerPhoto));
         } else {
@@ -1130,6 +1299,8 @@
 
     pc.ontrack = (ev) => {
       stopRingtone();
+      clearNoAnswerTimer();
+      if (currentCallMeta) currentCallMeta.connected = true;
       const stream = (ev.streams && ev.streams[0]) || remoteStream;
       stream.getTracks().forEach((t) => {
         if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t);
@@ -1151,6 +1322,8 @@
       const st = pc?.iceConnectionState;
       if (st === "connected" || st === "completed") {
         stopRingtone();
+        clearNoAnswerTimer();
+        if (currentCallMeta) currentCallMeta.connected = true;
         if (!callTimerInterval) startCallTimer();
         try {
           const stats = await pc.getStats();
@@ -1228,8 +1401,8 @@
     badge.replaceWith(av);
     av.id = "callAvatarLetters";
     $("remoteMediaHint").textContent = isOnlinePeer
-      ? (withVideo ? "Ringing..." : "Ringing...")
-      : "Data off / Offline — Calling...";
+      ? `${label} • Ringing...`
+      : `${label} • Calling... (Offline)`;
     $("callPeerLabel").textContent = `${peerName} • ${label}`;
     $("callStateText").textContent = isOnlinePeer ? "Ringing..." : "Calling... (Offline)";
     $("localVideo").srcObject = localStream;
@@ -1247,12 +1420,12 @@
   async function startCall(withVideo) {
     if (!activePeer) return;
     stopRingtone();
+    clearNoAnswerTimer();
     cleanupCallUI();
     const rid = roomIdFor(me.phone, activePeer); activeRoomId = rid;
     watchCallRoomGlobal(rid);
     const callDoc = doc(db, "calls", rid);
 
-    // Check latest RTDB online status before dialing
     let isOnlinePeer = peerOnline;
     try {
       const stSnap = await getDoc(doc(db, "users", activePeer));
@@ -1262,10 +1435,19 @@
     localStream = await requestCallMedia(withVideo, "user");
     if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
 
-    setupCallModalUI(activePeer, withVideo ? "Video Call" : "Audio Call", withVideo, isOnlinePeer);
+    currentCallMeta = { rid, peerPhone: activePeer, withVideo, direction: "outgoing", connected: false, logged: false };
+    const label = withVideo ? "Video Call" : "Audio Call";
+    setupCallModalUI(activePeer, label, withVideo, isOnlinePeer);
 
     if (!isOnlinePeer) {
       startUnavailableTone();
+      noAnswerTimer = setTimeout(async () => {
+        if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return;
+        currentCallMeta.logged = true;
+        $("callStateText").textContent = "No answer";
+        await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 });
+        cleanupCallUI();
+      }, NO_ANSWER_TIMEOUT_MS);
       return;
     }
 
@@ -1279,11 +1461,21 @@
       offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling", updatedAt: serverTimestamp()
     });
     listenRemoteCandidates(callDoc, "calleeCandidates");
+
+    noAnswerTimer = setTimeout(async () => {
+      if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return;
+      currentCallMeta.logged = true;
+      $("callStateText").textContent = "No answer";
+      try { await setDoc(callDoc, { status: "ended" }, { merge: true }); } catch (_) {}
+      await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 });
+      cleanupCallUI();
+    }, NO_ANSWER_TIMEOUT_MS);
   }
 
   async function acceptPendingCall() {
     if (!pendingIncomingCall) return;
     stopRingtone();
+    clearNoAnswerTimer();
     const { rid, data } = pendingIncomingCall;
     if (data.callId) dismissedCallIds.add(data.callId);
     pendingIncomingCall = null;
@@ -1298,6 +1490,7 @@
     localStream = await requestCallMedia(!!data.withVideo, "user");
     if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
 
+    currentCallMeta = { rid, peerPhone: data.caller, withVideo: !!data.withVideo, direction: "incoming", connected: true, logged: false };
     setupCallModalUI(data.caller, label, !!data.withVideo, true);
     $("callStateText").textContent = "Connecting...";
     attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
@@ -1363,17 +1556,26 @@
   $("acceptCallBtn").onclick = acceptPendingCall;
   $("declineCallBtn").onclick = async () => {
     stopRingtone();
+    clearNoAnswerTimer();
     const rid = pendingIncomingCall?.rid || activeRoomId;
-    if (pendingIncomingCall?.data?.callId) dismissedCallIds.add(pendingIncomingCall.data.callId);
+    const data = pendingIncomingCall?.data;
+    if (data?.callId) dismissedCallIds.add(data.callId);
     pendingIncomingCall = null;
     $("incomingBanner").classList.add("hidden");
-    if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
+    if (rid) {
+      try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {}
+      if (data?.caller) {
+        recordCallLog({ rid, peerPhone: data.caller, withVideo: !!data.withVideo, direction: "incoming", status: "declined", durationSec: 0 });
+      }
+    }
   };
 
   function cleanupCallUI() {
     stopRingtone();
+    clearNoAnswerTimer();
     stopCallTimer();
     isSwapped = false;
+    currentCallMeta = null;
     if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
     if (pc) { pc.close(); pc = null; }
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
@@ -1391,12 +1593,25 @@
   $("videoCallBtn").onclick = () => startCall(true);
   $("hangupBtn").onclick = async () => {
     const rid = activeRoomId || (me && activePeer ? roomIdFor(me.phone, activePeer) : null);
+    const meta = currentCallMeta;
+    const duration = callSeconds;
+    if (meta && !meta.logged) {
+      meta.logged = true;
+      await recordCallLog({
+        rid,
+        peerPhone: meta.peerPhone,
+        withVideo: meta.withVideo,
+        direction: meta.direction,
+        status: meta.connected ? "answered" : "no_answer",
+        durationSec: duration
+      });
+    }
     cleanupCallUI();
     if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
   };
 
   renderHeader();
-  if (me) { startPresence(me.phone); showScreen("home"); loadContacts(); } else { showScreen("auth"); }
+  if (me) { startPresence(me.phone); startCallHistoryListener(); showScreen("home"); loadContacts(); } else { showScreen("auth"); }
 </script>
 </body>
 </html>
