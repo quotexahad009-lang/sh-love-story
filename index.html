@@ -220,6 +220,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
   import { getFirestore, doc, setDoc, updateDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getDatabase, ref, set, onValue, onDisconnect, serverTimestamp as rtdbTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+  import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCNDtV1QmwVc7eWzMnJQUBUfQe6QUrZv5M",
@@ -232,17 +233,14 @@
     measurementId: "G-K234FYJD5P"
   };
 
-  // 1) Cloudinary unsigned upload config (free HD photo/video/voice)
-  const CLOUD_NAME = "YOUR_CLOUD_NAME";
-  const UPLOAD_PRESET = "sh_unsigned";
-
-  // 2) TURN credentials for Wi-Fi + GP/Robi/Airtel/Banglalink mobile data
-  const TURN_USERNAME = "YOUR_TURN_USERNAME";
-  const TURN_PASSWORD = "YOUR_TURN_PASSWORD";
+  // Optional TURN credentials for Wi-Fi + mobile data WebRTC calls
+  const TURN_USERNAME = "";
+  const TURN_PASSWORD = "";
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const rtdb = getDatabase(app);
+  const storage = getStorage(app);
 
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
@@ -330,12 +328,10 @@
   let isSwapped = false;
   let callTimerInterval = null, callSeconds = 0;
 
-  // Selection / Mark state
   let selectionMode = false;
-  let selectedMessages = new Map(); // msgId -> { sender }
+  let selectedMessages = new Map();
   let latestRoomMessages = [];
 
-  // Voice recording state
   let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
 
   function updateSelectBar() {
@@ -752,24 +748,23 @@
     $("msgInput").value = ""; await sendMessage({ text: t });
   };
 
-  function uploadWithProgress(endpoint, formData, onProgress) {
+  function uploadToFirebaseStorage(folder, file, label) {
     return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", endpoint);
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && onProgress) {
-          onProgress(Math.round((ev.loaded / ev.total) * 100));
+      const safeName = `${Date.now()}_${(file.name || "media").replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const refObj = storageRef(storage, `rooms/${roomIdFor(me.phone, activePeer)}/${folder}/${safeName}`);
+      const task = uploadBytesResumable(refObj, file, { contentType: file.type || "application/octet-stream" });
+      task.on(
+        "state_changed",
+        (snap) => {
+          const pct = snap.totalBytes ? Math.round((snap.bytesTransferred / snap.totalBytes) * 100) : 0;
+          $("callStatus").textContent = `${label}... ${pct}%`;
+        },
+        (err) => reject(err),
+        async () => {
+          const url = await getDownloadURL(task.snapshot.ref);
+          resolve(url);
         }
-      };
-      xhr.onload = () => {
-        try {
-          const data = JSON.parse(xhr.responseText || "{}");
-          if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) resolve(data);
-          else reject(new Error("Upload failed"));
-        } catch (_) { reject(new Error("Invalid response")); }
-      };
-      xhr.onerror = () => reject(new Error("Network error"));
-      xhr.send(formData);
+      );
     });
   }
 
@@ -782,32 +777,23 @@
         mediaRecorder = new MediaRecorder(voiceStream);
         mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) voiceChunks.push(ev.data); };
         mediaRecorder.onstop = async () => {
-          const blob = new Blob(voiceChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          const mime = mediaRecorder.mimeType || "audio/webm";
+          const blob = new Blob(voiceChunks, { type: mime });
           if (voiceStream) { voiceStream.getTracks().forEach((t) => t.stop()); voiceStream = null; }
           if (blob.size < 400) return;
 
-          if (CLOUD_NAME !== "YOUR_CLOUD_NAME") {
-            $("callStatus").textContent = "Sending voice... 0%";
-            try {
-              const fd = new FormData();
-              fd.append("file", blob, "voice.webm");
-              fd.append("upload_preset", UPLOAD_PRESET);
-              const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`;
-              const data = await uploadWithProgress(endpoint, fd, (pct) => {
-                $("callStatus").textContent = `Sending voice... ${pct}%`;
-              });
-              await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: data.secure_url });
-            } catch (_) {
-              alert("Voice upload failed. Check Cloudinary config.");
-            } finally {
-              watchPeerPresence(activePeer);
-            }
-          } else {
+          try {
+            const file = new File([blob], "voice.webm", { type: mime });
+            const url = await uploadToFirebaseStorage("voice", file, "Sending voice");
+            await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: url });
+          } catch (_) {
             const reader = new FileReader();
             reader.onload = async () => {
               await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: reader.result });
             };
             reader.readAsDataURL(blob);
+          } finally {
+            watchPeerPresence(activePeer);
           }
         };
         mediaRecorder.start();
@@ -832,34 +818,23 @@
       e.target.value = "";
       return alert("Select a photo/video under 100 MB.");
     }
-    if (CLOUD_NAME === "YOUR_CLOUD_NAME") {
-      e.target.value = "";
-      return alert("Set CLOUD_NAME and UPLOAD_PRESET in index.html for HD photo/video upload.");
-    }
     $("callStatus").textContent = "Uploading HD media... 0%";
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("upload_preset", UPLOAD_PRESET);
-      const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`;
-      const data = await uploadWithProgress(endpoint, fd, (pct) => {
-        $("callStatus").textContent = `Uploading HD media... ${pct}%`;
-      });
+      const url = await uploadToFirebaseStorage(isVid ? "videos" : "images", file, "Uploading HD media");
       await sendMessage({
         text: isVid ? "HD Video" : "HD Photo",
         mediaType: isVid ? "video" : "image",
-        mediaUrl: data.secure_url
+        mediaUrl: url
       });
-      watchPeerPresence(activePeer);
     } catch (_) {
-      alert("Upload failed. Check Cloudinary CLOUD_NAME and unsigned UPLOAD_PRESET.");
-      watchPeerPresence(activePeer);
+      alert("Upload failed. Enable Firebase Storage and check Storage Rules.");
     } finally {
+      watchPeerPresence(activePeer);
       e.target.value = "";
     }
   };
 
-  const HAS_TURN = TURN_USERNAME !== "YOUR_TURN_USERNAME" && TURN_PASSWORD !== "YOUR_TURN_PASSWORD";
+  const HAS_TURN = Boolean(TURN_USERNAME && TURN_PASSWORD);
   const iceServers = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" }
