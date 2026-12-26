@@ -308,6 +308,7 @@
   const TURN_USERNAME = "";
   const TURN_PASSWORD = "";
   const NO_ANSWER_TIMEOUT_MS = 30000;
+  const ONLINE_FRESH_MS = 60000;
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
@@ -377,6 +378,51 @@
   let callTimerInterval = null, callSeconds = 0, noAnswerTimer = null, currentCallMeta = null;
   let selectionMode = false, selectedMessages = new Map(), latestRoomMessages = [];
   let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
+
+  // Accurate presence & server time offset
+  let serverTimeOffset = 0;
+  let heartbeatTimer = null;
+  let presenceLifecycleBound = false;
+  const contactStatusCache = new Map();
+
+  onValue(ref(rtdb, ".info/serverTimeOffset"), (snap) => {
+    serverTimeOffset = snap.val() || 0;
+    refreshAllPresenceLabels();
+  });
+
+  function nowServerMs() {
+    return Date.now() + serverTimeOffset;
+  }
+
+  function isPresenceOnline(d) {
+    if (!d?.online || !d?.lastSeen) return false;
+    return (nowServerMs() - d.lastSeen) < ONLINE_FRESH_MS;
+  }
+
+  function formatPresenceLabel(d) {
+    if (!d || !d.lastSeen) return { online: false, text: "Offline" };
+    if (isPresenceOnline(d)) return { online: true, text: "Online" };
+    return { online: false, text: formatLastSeen(d.lastSeen) };
+  }
+
+  function refreshAllPresenceLabels() {
+    contactStatusCache.forEach((d, phone) => {
+      const span = document.getElementById(`listStatus_${phone}`);
+      if (span) span.textContent = formatPresenceLabel(d).text;
+    });
+    if (activePeer) {
+      const d = contactStatusCache.get(normPhone(activePeer));
+      if (d) {
+        const info = formatPresenceLabel(d);
+        peerOnline = info.online;
+        latestPresenceText = info.text;
+        renderChatTopbar();
+        renderMessagesList();
+      }
+    }
+  }
+
+  setInterval(refreshAllPresenceLabels, 15000);
 
   $("openAddFriendBtn").onclick = () => { $("addFriendModal").classList.remove("hidden"); $("addNameInput").focus(); };
   $("closeAddFriendBtn").onclick = () => $("addFriendModal").classList.add("hidden");
@@ -490,20 +536,51 @@
 
   function formatLastSeen(ts) {
     if (!ts) return "Offline";
-    const m = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+    const diffSec = Math.max(0, Math.floor((nowServerMs() - ts) / 1000));
+    if (diffSec < 60) return `Last seen ${diffSec}s ago`;
+    const m = Math.floor(diffSec / 60);
     if (m < 60) return `Last seen ${m}m ago`;
     const h = Math.floor(m / 60);
     return h < 24 ? `Last seen ${h}h ago` : `Last seen ${Math.floor(h / 24)}d ago`;
   }
+
   function startPresence(p) {
     p = normPhone(p); if (!p) return;
     const statusRef = ref(rtdb, `status/${p}`);
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+
+    const ping = (online = true) => set(statusRef, { online, lastSeen: rtdbTimestamp() }).catch(() => {});
+
     onValue(ref(rtdb, ".info/connected"), (snap) => {
       if (snap.val() === false) return;
-      onDisconnect(statusRef).set({ online: false, lastSeen: rtdbTimestamp() }).then(() => set(statusRef, { online: true, lastSeen: rtdbTimestamp() }));
+      onDisconnect(statusRef)
+        .set({ online: false, lastSeen: rtdbTimestamp() })
+        .then(() => {
+          ping(!document.hidden);
+          heartbeatTimer = setInterval(() => {
+            if (!document.hidden && me?.phone) ping(true);
+          }, 25000);
+        });
     });
+
+    if (!presenceLifecycleBound) {
+      presenceLifecycleBound = true;
+      document.addEventListener("visibilitychange", () => {
+        if (!me?.phone) return;
+        if (document.hidden) ping(false);
+        else ping(true);
+      });
+      window.addEventListener("pagehide", () => {
+        if (me?.phone) ping(false);
+      });
+    }
   }
-  async function setOfflineNow(p) { p = normPhone(p); if (!p) return; try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {} }
+
+  async function setOfflineNow(p) {
+    p = normPhone(p); if (!p) return;
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {}
+  }
 
   async function recordCallLog({ rid, peerPhone, withVideo, direction, status, durationSec = 0 }) {
     if (!me || !peerPhone || !rid) return;
@@ -552,8 +629,10 @@
     const p = normPhone(targetPhone); if (!p) return;
     unsubPeerStatus = onValue(ref(rtdb, `status/${p}`), (snap) => {
       const d = snap.val();
-      peerOnline = Boolean(d?.online);
-      latestPresenceText = !d ? "Offline" : (d.online ? "Online" : formatLastSeen(d.lastSeen));
+      contactStatusCache.set(p, d || null);
+      const info = formatPresenceLabel(d);
+      peerOnline = info.online;
+      latestPresenceText = info.text;
       renderChatTopbar(); renderMessagesList();
     });
   }
@@ -620,16 +699,21 @@
     const list = $("contactsList"); list.innerHTML = "";
     if (!items.length) { list.innerHTML = `<div class="empty">No friends yet.<br/>Tap <b>+</b> below to add a friend by number.</div>`; return; }
     items.forEach(({ phone, displayName, photoUrl }) => {
+      const pNorm = normPhone(phone);
       const el = document.createElement("div"); el.className = "contact";
       const left = document.createElement("div"); left.className = "row"; left.style.gap = "10px";
       left.appendChild(createAvatarEl("avatar", displayName, photoUrl));
-      const info = document.createElement("div"); info.innerHTML = `<b>${displayName}</b><div class="sub"><span id="listStatus_${phone}">Checking...</span></div>`;
+      const cachedD = contactStatusCache.get(pNorm);
+      const initialText = cachedD ? formatPresenceLabel(cachedD).text : "Checking...";
+      const info = document.createElement("div"); info.innerHTML = `<b>${displayName}</b><div class="sub"><span id="listStatus_${phone}">${initialText}</span></div>`;
       left.appendChild(info); el.appendChild(left);
       const chev = document.createElement("span"); chev.textContent = "›"; el.appendChild(chev);
       el.onclick = () => openChat(phone, displayName, photoUrl); list.appendChild(el);
-      onValue(ref(rtdb, `status/${normPhone(phone)}`), (st) => {
+      onValue(ref(rtdb, `status/${pNorm}`), (st) => {
+        const d = st.val();
+        contactStatusCache.set(pNorm, d || null);
         const span = document.getElementById(`listStatus_${phone}`); if (!span) return;
-        const d = st.val(); span.textContent = !d ? "Offline" : (d.online ? "Online" : formatLastSeen(d.lastSeen));
+        span.textContent = formatPresenceLabel(d).text;
       });
     });
   }
