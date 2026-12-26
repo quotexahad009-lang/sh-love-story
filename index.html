@@ -13,9 +13,9 @@
   <style>
     :root { --bg:#0f0a12; --card:#1a1120; --card2:#24172d; --accent:#ff4d8d; --text:#fff5f8; --muted:#b89eb0; --border:rgba(255,133,179,.22); --ok:#38d996; --danger:#ff5c77; }
     * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#28132b,var(--bg) 60%); color:var(--text); min-height:100dvh; display:flex; justify-content:center; }
-    .app { width:100%; max-width:460px; min-height:100dvh; background:rgba(20,12,26,.95); display:flex; flex-direction:column; border-left:1px solid var(--border); border-right:1px solid var(--border); }
-    header { padding:14px 16px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; gap:8px; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#28132b,var(--bg) 60%); color:var(--text); height:100dvh; display:flex; justify-content:center; overflow:hidden; }
+    .app { width:100%; max-width:460px; height:100dvh; background:rgba(20,12,26,.96); display:flex; flex-direction:column; border-left:1px solid var(--border); border-right:1px solid var(--border); overflow:hidden; }
+    header { padding:12px 14px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; gap:8px; }
     .brand { display:flex; align-items:center; gap:10px; min-width:0; }
     .logo { width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg,var(--accent),#9b2c6b); display:grid; place-items:center; font-weight:800; flex-shrink:0; }
     .title { font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -27,7 +27,7 @@
     button.ok { background:var(--ok); color:#081610; }
     button.sm { padding:7px 10px; font-size:12px; border-radius:10px; white-space:nowrap; }
     input { background:var(--bg); color:var(--text); padding:11px 13px; width:100%; }
-    .screen { padding:16px; flex:1; display:flex; flex-direction:column; gap:12px; }
+    .screen { padding:14px; flex:1; display:flex; flex-direction:column; gap:12px; min-height:0; overflow-y:auto; }
     .hidden { display:none !important; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:14px; }
     .row { display:flex; gap:8px; align-items:center; }
@@ -36,8 +36,23 @@
     .contact { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:var(--card); border:1px solid var(--border); border-radius:14px; cursor:pointer; gap:10px; }
     .avatar { width:40px; height:40px; border-radius:999px; background:var(--card2); border:1px solid var(--border); display:grid; place-items:center; font-weight:700; color:var(--accent); flex-shrink:0; overflow:hidden; }
     .avatar img { width:100%; height:100%; object-fit:cover; }
-    .chat-box { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:rgba(10,6,14,.55); border-radius:16px; border:1px solid var(--border); max-height:56dvh; }
-    .msg-col { display:flex; flex-direction:column; max-width:88%; }
+
+    /* IMO-style Fullscreen Chat */
+    .app.chat-mode header { display:none; }
+    .screen.chat-screen { padding:0; gap:0; overflow:hidden; background:#0c0710; }
+    .imo-topbar { padding:10px 12px; background:var(--card); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0; }
+    .imo-peer { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+    .imo-back { width:34px; height:34px; padding:0; border-radius:999px; display:grid; place-items:center; font-size:18px; flex-shrink:0; }
+    .imo-name-btn { background:transparent; border:none; padding:0; text-align:left; min-width:0; color:var(--text); display:flex; flex-direction:column; }
+    .imo-name { font-weight:700; font-size:15px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .imo-sub { font-size:11px; color:var(--ok); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+    .imo-sub.offline { color:var(--muted); }
+    .imo-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+    .imo-icon-btn { width:36px; height:36px; padding:0; border-radius:999px; display:grid; place-items:center; font-size:16px; background:var(--card2); border:1px solid var(--border); color:var(--text); }
+    .imo-icon-btn.video { background:var(--accent); border-color:transparent; color:#fff; }
+
+    .chat-box { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:12px; background:radial-gradient(circle at top,#1c0e24,#0b0610 75%); }
+    .msg-col { display:flex; flex-direction:column; max-width:86%; }
     .msg-col.me { align-self:flex-end; align-items:flex-end; }
     .msg-col.them { align-self:flex-start; align-items:flex-start; }
     .msg-col.call-log { align-self:center; align-items:center; max-width:95%; }
@@ -51,7 +66,7 @@
     .msg-check { width:20px; height:20px; border-radius:999px; border:2px solid var(--accent); display:grid; place-items:center; font-size:11px; font-weight:800; flex-shrink:0; background:transparent; color:#fff; }
     .msg-wrap.selected .msg-check { background:var(--accent); }
     .msg-wrap.selected .msg { outline:2px solid var(--ok); }
-    .msg { padding:10px 12px; border-radius:14px; font-size:14px; word-break:break-word; width:fit-content; max-width:100%; cursor:pointer; }
+    .msg { padding:10px 12px; border-radius:16px; font-size:14px; word-break:break-word; width:fit-content; max-width:100%; cursor:pointer; position:relative; }
     .msg.me { background:linear-gradient(135deg,var(--accent),#b83276); }
     .msg.them { background:var(--card2); border:1px solid var(--border); }
     .msg.deleted { font-style:italic; opacity:.75; background:rgba(255,255,255,.06); border:1px dashed var(--border); }
@@ -59,22 +74,26 @@
     .msg.them a.chat-link { color:#ff85b3; }
     .msg img, .msg video { max-width:100%; border-radius:10px; margin-top:6px; display:block; }
     .msg audio { width:220px; max-width:100%; margin-top:6px; display:block; }
+    .dl-link { display:inline-block; margin-top:6px; font-size:11px; color:#fff; background:rgba(0,0,0,.35); padding:4px 8px; border-radius:8px; text-decoration:none; }
     .receipt-row { display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-top:3px; padding-right:2px; font-size:10px; color:var(--muted); }
     .seen-avatar { width:16px; height:16px; border-radius:999px; border:1px solid rgba(255,255,255,.85); background:var(--card2); color:var(--text); display:grid; place-items:center; font-size:8px; font-weight:800; overflow:hidden; flex-shrink:0; box-shadow:0 2px 6px rgba(0,0,0,.35); }
     .seen-avatar img { width:100%; height:100%; object-fit:cover; }
-    .select-bar { background:#2a142d; border:1px solid var(--accent); border-radius:14px; padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-    .composer { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .select-bar { background:#2a142d; border-bottom:1px solid var(--accent); padding:8px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; flex-shrink:0; }
+
+    .imo-bottom { background:var(--card); border-top:1px solid var(--border); padding:8px 10px calc(8px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; flex-shrink:0; }
+    .composer { display:flex; gap:6px; align-items:center; }
+    .composer input { padding:10px 12px; border-radius:999px; }
     .voice-btn.recording { background:var(--danger); animation:pulse 1s infinite; }
     @keyframes pulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.06);} }
-    .emoji-panel { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:10px; display:flex; flex-direction:column; gap:8px; }
+    .emoji-panel { background:var(--card2); border:1px solid var(--border); border-radius:14px; padding:8px; display:flex; flex-direction:column; gap:6px; }
     .emoji-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
-    .emoji-tab { padding:5px 9px; font-size:12px; border-radius:999px; background:var(--card2); color:var(--text); border:1px solid var(--border); white-space:nowrap; }
+    .emoji-tab { padding:5px 9px; font-size:12px; border-radius:999px; background:var(--card); color:var(--text); border:1px solid var(--border); white-space:nowrap; }
     .emoji-tab.active { background:var(--accent); border-color:transparent; }
-    .emoji-grid { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; max-height:150px; overflow-y:auto; }
+    .emoji-grid { display:grid; grid-template-columns:repeat(8,1fr); gap:4px; max-height:140px; overflow-y:auto; }
     .emoji-btn { background:transparent; border:none; padding:6px; font-size:20px; border-radius:8px; }
-    .emoji-btn:hover { background:var(--card2); }
-    .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
+    .emoji-btn:hover { background:var(--card); }
 
+    .incoming-banner { position:fixed; left:50%; transform:translateX(-50%); top:14px; width:min(430px,calc(100% - 24px)); background:#24132d; border:1px solid var(--accent); border-radius:16px; padding:12px 14px; z-index:60; display:flex; align-items:center; justify-content:space-between; gap:10px; box-shadow:0 12px 30px rgba(0,0,0,.55); }
     .history-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; background:var(--card); border:1px solid var(--border); border-radius:14px; }
     .history-badge { font-size:11px; padding:3px 8px; border-radius:999px; background:var(--card2); color:var(--muted); }
     .history-badge.missed { color:#ff94a8; border:1px solid rgba(255,92,119,.35); }
@@ -97,13 +116,12 @@
     .dock-btn.active { background:#fff; color:#1a0a12; }
     .dock-btn.end { background:var(--danger); border-color:transparent; }
     .dock-wrap { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:11px; color:rgba(255,245,248,.9); }
-
     .status { font-size:12px; color:var(--ok); }
     .status.offline { color:var(--muted); }
   </style>
 </head>
 <body>
-<div class="app">
+<div class="app" id="appRoot">
   <header>
     <div class="brand">
       <div class="logo">SH</div>
@@ -151,16 +169,19 @@
     <div id="callHistoryList" class="col" style="flex:1;"></div>
   </section>
 
-  <section class="screen hidden" id="chatScreen">
-    <div class="card row" style="justify-content:space-between;">
-      <div>
-        <div id="chatPeerTitle" style="font-weight:700;"></div>
-        <div class="status" id="callStatus">Ready</div>
+  <section class="screen chat-screen hidden" id="chatScreen">
+    <div class="imo-topbar">
+      <div class="imo-peer">
+        <button type="button" class="ghost imo-back" id="backHomeBtn" title="Back">‹</button>
+        <div id="chatPeerAvatarSlot"></div>
+        <button type="button" class="imo-name-btn" id="revealPhoneBtn" title="Tap to show/hide number">
+          <span class="imo-name" id="chatPeerName"></span>
+          <span class="imo-sub" id="callStatus">Ready</span>
+        </button>
       </div>
-      <div class="row">
-        <button class="ghost sm" id="audioCallBtn">Audio Call</button>
-        <button class="sm" id="videoCallBtn">Video Call</button>
-        <button class="ghost sm" id="backHomeBtn">Back</button>
+      <div class="imo-actions">
+        <button type="button" class="imo-icon-btn" id="audioCallBtn" title="Audio Call">📞</button>
+        <button type="button" class="imo-icon-btn video" id="videoCallBtn" title="Video Call">🎥</button>
       </div>
     </div>
 
@@ -175,20 +196,21 @@
 
     <div class="chat-box" id="messagesBox"></div>
 
-    <div class="emoji-panel hidden" id="emojiPanel">
-      <div class="emoji-tabs" id="emojiTabs"></div>
-      <div class="emoji-grid" id="emojiGrid"></div>
-    </div>
-
-    <div class="composer">
-      <button type="button" class="ghost sm" id="emojiToggleBtn" title="Emojis">😊</button>
-      <button type="button" class="ghost sm voice-btn" id="voiceBtn" title="Record Voice">🎤 Voice</button>
-      <label class="ghost sm" style="padding:9px 10px;border-radius:12px;border:1px solid var(--border);cursor:pointer;">
-        HD Media
-        <input id="mediaInput" type="file" accept="image/*,video/*" class="hidden" />
-      </label>
-      <input id="msgInput" type="text" placeholder="Type a message..." />
-      <button id="sendBtn" class="sm">Send</button>
+    <div class="imo-bottom">
+      <div class="emoji-panel hidden" id="emojiPanel">
+        <div class="emoji-tabs" id="emojiTabs"></div>
+        <div class="emoji-grid" id="emojiGrid"></div>
+      </div>
+      <div class="composer">
+        <button type="button" class="ghost sm voice-btn" id="voiceBtn" title="Voice">🎤</button>
+        <button type="button" class="ghost sm" id="emojiToggleBtn" title="Emojis">😊</button>
+        <label class="ghost sm" style="padding:8px 10px;border-radius:999px;border:1px solid var(--border);cursor:pointer;" title="HD Media">
+          🖼️
+          <input id="mediaInput" type="file" accept="image/*,video/*" class="hidden" />
+        </label>
+        <input id="msgInput" type="text" placeholder="Type a message..." />
+        <button type="button" id="sendBtn" class="sm" style="border-radius:999px;padding:9px 14px;">Send</button>
+      </div>
     </div>
   </section>
 </div>
@@ -284,30 +306,18 @@
 
   function appendTextWithLinks(container, text) {
     const urlRegex = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
-    let lastIndex = 0;
-    let match;
+    let lastIndex = 0, match;
     while ((match = urlRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-      }
-      const raw = match[0];
-      const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      if (match.index > lastIndex) container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      const raw = match[0], href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
       const a = document.createElement("a");
-      a.className = "chat-link";
-      a.href = href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = raw;
+      a.className = "chat-link"; a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = raw;
       a.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-      a.addEventListener("click", (ev) => {
-        if (selectionMode) ev.preventDefault();
-      });
+      a.addEventListener("click", (ev) => { if (selectionMode) ev.preventDefault(); });
       container.appendChild(a);
       lastIndex = match.index + raw.length;
     }
-    if (lastIndex < text.length) {
-      container.appendChild(document.createTextNode(text.slice(lastIndex)));
-    }
+    if (lastIndex < text.length) container.appendChild(document.createTextNode(text.slice(lastIndex)));
   }
 
   const EMOJI_CATEGORIES = {
@@ -321,57 +331,54 @@
 
   let activeEmojiCat = "Smileys";
   function initEmojiPicker() {
-    const tabsEl = $("emojiTabs");
-    tabsEl.innerHTML = "";
+    const tabsEl = $("emojiTabs"); tabsEl.innerHTML = "";
     Object.keys(EMOJI_CATEGORIES).forEach((cat) => {
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `emoji-tab ${cat === activeEmojiCat ? "active" : ""}`;
-      btn.textContent = cat;
-      btn.onclick = () => { activeEmojiCat = cat; initEmojiPicker(); };
+      btn.type = "button"; btn.className = `emoji-tab ${cat === activeEmojiCat ? "active" : ""}`;
+      btn.textContent = cat; btn.onclick = () => { activeEmojiCat = cat; initEmojiPicker(); };
       tabsEl.appendChild(btn);
     });
-
-    const gridEl = $("emojiGrid");
-    gridEl.innerHTML = "";
+    const gridEl = $("emojiGrid"); gridEl.innerHTML = "";
     EMOJI_CATEGORIES[activeEmojiCat].forEach((em) => {
       const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "emoji-btn";
-      btn.textContent = em;
+      btn.type = "button"; btn.className = "emoji-btn"; btn.textContent = em;
       btn.onclick = () => {
         const input = $("msgInput");
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? input.value.length;
-        input.value = input.value.slice(0, start) + em + input.value.slice(end);
-        input.focus();
+        const s = input.selectionStart ?? input.value.length, e = input.selectionEnd ?? input.value.length;
+        input.value = input.value.slice(0, s) + em + input.value.slice(e); input.focus();
       };
       gridEl.appendChild(btn);
     });
   }
   initEmojiPicker();
-
   $("emojiToggleBtn").onclick = () => $("emojiPanel").classList.toggle("hidden");
 
   let me = JSON.parse(localStorage.getItem("sh_me") || "null");
   let activePeer = null, activePeerName = "", activePeerPhoto = "", activeRoomId = null, cachedContacts = [];
-  let peerOnline = false;
+  let showPeerPhone = false, latestPresenceText = "Ready", peerOnline = false;
   let unsubMsgs = null, unsubPeerStatus = null, unsubCandidates = null, unsubCallHistory = null;
   let globalCallUnsubs = new Map();
   let pc = null, localStream = null, remoteStream = null, remoteDescSet = false, pendingCandidates = [];
-  let pendingIncomingCall = null;
-  let dismissedCallIds = new Set();
-  let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none";
-  let isSwapped = false;
-  let callTimerInterval = null, callSeconds = 0;
-  let noAnswerTimer = null;
-  let currentCallMeta = null;
-
-  let selectionMode = false;
-  let selectedMessages = new Map();
-  let latestRoomMessages = [];
-
+  let pendingIncomingCall = null, dismissedCallIds = new Set();
+  let isMuted = false, isCamOff = false, isSpeakerOff = false, facingMode = "user", selectedIceType = "none", isSwapped = false;
+  let callTimerInterval = null, callSeconds = 0, noAnswerTimer = null, currentCallMeta = null;
+  let selectionMode = false, selectedMessages = new Map(), latestRoomMessages = [];
   let mediaRecorder = null, voiceChunks = [], voiceStream = null, isRecordingVoice = false;
+
+  function renderChatTopbar() {
+    $("chatPeerName").textContent = activePeerName || "SH";
+    const slot = $("chatPeerAvatarSlot");
+    slot.innerHTML = "";
+    slot.appendChild(createAvatarEl("avatar", activePeerName || "SH", activePeerPhoto));
+    const sub = $("callStatus");
+    sub.textContent = showPeerPhone && activePeer ? `${activePeer} • ${latestPresenceText}` : latestPresenceText;
+    sub.classList.toggle("offline", !peerOnline);
+  }
+
+  $("revealPhoneBtn").onclick = () => {
+    showPeerPhone = !showPeerPhone;
+    renderChatTopbar();
+  };
 
   function updateSelectBar() {
     const count = selectedMessages.size;
@@ -381,44 +388,27 @@
     $("delForEveryoneBtn").classList.toggle("hidden", count === 0 || hasOthersMsg);
     $("delForMeBtn").classList.toggle("hidden", count === 0);
   }
-
-  function exitSelectionMode() {
-    selectionMode = false;
-    selectedMessages.clear();
-    updateSelectBar();
-    renderMessagesList();
-  }
-
+  function exitSelectionMode() { selectionMode = false; selectedMessages.clear(); updateSelectBar(); renderMessagesList(); }
   function toggleMessageMark(msgId, sender) {
     if (!selectionMode) selectionMode = true;
-    if (selectedMessages.has(msgId)) {
-      selectedMessages.delete(msgId);
-      if (selectedMessages.size === 0) selectionMode = false;
-    } else {
-      selectedMessages.set(msgId, { sender });
-    }
-    updateSelectBar();
-    renderMessagesList();
+    if (selectedMessages.has(msgId)) { selectedMessages.delete(msgId); if (!selectedMessages.size) selectionMode = false; }
+    else selectedMessages.set(msgId, { sender });
+    updateSelectBar(); renderMessagesList();
   }
-
   $("cancelSelectBtn").onclick = exitSelectionMode;
 
   $("delForMeBtn").onclick = async () => {
     if (!activeRoomId || !selectedMessages.size) return;
-    const ids = Array.from(selectedMessages.keys());
-    await Promise.all(ids.map((id) =>
+    await Promise.all(Array.from(selectedMessages.keys()).map((id) =>
       setDoc(doc(db, "rooms", activeRoomId, "messages", id), { deletedFor: { [me.phone]: true } }, { merge: true }).catch(() => {})
     ));
     exitSelectionMode();
   };
-
   $("delForEveryoneBtn").onclick = async () => {
     if (!activeRoomId || !selectedMessages.size) return;
-    const entries = Array.from(selectedMessages.entries()).filter(([, meta]) => meta.sender === me.phone);
+    const entries = Array.from(selectedMessages.entries()).filter(([, m]) => m.sender === me.phone);
     await Promise.all(entries.map(([id]) =>
-      updateDoc(doc(db, "rooms", activeRoomId, "messages", id), {
-        deletedForEveryone: true, text: "", mediaType: null, mediaUrl: null, mediaData: null, deletedAt: serverTimestamp()
-      }).catch(() => {})
+      updateDoc(doc(db, "rooms", activeRoomId, "messages", id), { deletedForEveryone: true, text: "", mediaType: null, mediaUrl: null, mediaData: null, deletedAt: serverTimestamp() }).catch(() => {})
     ));
     exitSelectionMode();
   };
@@ -426,272 +416,133 @@
   function getPeerLabel(phone) {
     const p = normPhone(phone);
     if (activePeer && normPhone(activePeer) === p && activePeerName) return activePeerName;
-    const found = cachedContacts.find((c) => normPhone(c.phone) === p);
-    return found?.displayName || p || "SH";
+    return cachedContacts.find((c) => normPhone(c.phone) === p)?.displayName || p || "SH";
   }
-
   function getPeerPhoto(phone) {
     const p = normPhone(phone);
     if (activePeer && normPhone(activePeer) === p && activePeerPhoto) return activePeerPhoto;
-    const found = cachedContacts.find((c) => normPhone(c.phone) === p);
-    return found?.photoUrl || "";
+    return cachedContacts.find((c) => normPhone(c.phone) === p)?.photoUrl || "";
   }
-
   function avatarLettersFor(label) {
     const clean = (label || "").replace(/\D/g, "").length === (label || "").length ? "" : (label || "").trim();
-    if (clean) return clean.slice(0, 2).toUpperCase();
-    return "SH";
+    return clean ? clean.slice(0, 2).toUpperCase() : "SH";
   }
-
   function createAvatarEl(className, label, photoUrl) {
-    const el = document.createElement("div");
-    el.className = className;
+    const el = document.createElement("div"); el.className = className;
     if (photoUrl) {
-      const img = document.createElement("img");
-      img.src = photoUrl;
-      img.alt = label || "Avatar";
+      const img = document.createElement("img"); img.src = photoUrl; img.alt = label || "Avatar";
       img.onerror = () => { img.remove(); el.textContent = avatarLettersFor(label); };
       el.appendChild(img);
-    } else {
-      el.textContent = avatarLettersFor(label);
-    }
+    } else el.textContent = avatarLettersFor(label);
     return el;
   }
 
-  function formatDuration(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function startCallTimer() {
-    stopCallTimer();
-    callSeconds = 0;
-    $("callTimerText").textContent = "00:00";
-    callTimerInterval = setInterval(() => {
-      callSeconds += 1;
-      $("callTimerText").textContent = formatDuration(callSeconds);
-    }, 1000);
-  }
-
-  function stopCallTimer() {
-    if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; }
-    callSeconds = 0;
-    if ($("callTimerText")) $("callTimerText").textContent = "00:00";
-  }
-
-  function clearNoAnswerTimer() {
-    if (noAnswerTimer) { clearTimeout(noAnswerTimer); noAnswerTimer = null; }
-  }
+  function formatDuration(sec) { const m = Math.floor(sec / 60), s = sec % 60; return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`; }
+  function startCallTimer() { stopCallTimer(); callSeconds = 0; $("callTimerText").textContent = "00:00"; callTimerInterval = setInterval(() => { callSeconds += 1; $("callTimerText").textContent = formatDuration(callSeconds); }, 1000); }
+  function stopCallTimer() { if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; } callSeconds = 0; if ($("callTimerText")) $("callTimerText").textContent = "00:00"; }
+  function clearNoAnswerTimer() { if (noAnswerTimer) { clearTimeout(noAnswerTimer); noAnswerTimer = null; } }
 
   let ringCtx = null, ringInterval = null;
   function startRingtone() {
     stopRingtone();
     try {
       if (navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 500]);
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
       ringCtx = new AudioCtx();
       const playTone = () => {
         if (!ringCtx) return;
-        const now = ringCtx.currentTime;
-        const osc = ringCtx.createOscillator();
-        const gain = ringCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(880, now);
-        osc.frequency.setValueAtTime(660, now + 0.18);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-        osc.connect(gain);
-        gain.connect(ringCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.45);
+        const now = ringCtx.currentTime, osc = ringCtx.createOscillator(), gain = ringCtx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(880, now); osc.frequency.setValueAtTime(660, now + 0.18);
+        gain.gain.setValueAtTime(0.001, now); gain.gain.exponentialRampToValueAtTime(0.18, now + 0.04); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        osc.connect(gain); gain.connect(ringCtx.destination); osc.start(now); osc.stop(now + 0.45);
       };
-      playTone();
-      ringInterval = setInterval(() => {
-        playTone();
-        if (navigator.vibrate) navigator.vibrate([450, 250, 450]);
-      }, 1400);
+      playTone(); ringInterval = setInterval(() => { playTone(); if (navigator.vibrate) navigator.vibrate([450, 250, 450]); }, 1400);
     } catch (_) {}
   }
-
   function startUnavailableTone() {
     stopRingtone();
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
       ringCtx = new AudioCtx();
       const playTut = () => {
         if (!ringCtx) return;
-        const now = ringCtx.currentTime;
-        const osc = ringCtx.createOscillator();
-        const gain = ringCtx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(480, now);
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-        osc.connect(gain);
-        gain.connect(ringCtx.destination);
-        osc.start(now);
-        osc.stop(now + 0.26);
+        const now = ringCtx.currentTime, osc = ringCtx.createOscillator(), gain = ringCtx.createGain();
+        osc.type = "triangle"; osc.frequency.setValueAtTime(480, now);
+        gain.gain.setValueAtTime(0.001, now); gain.gain.exponentialRampToValueAtTime(0.14, now + 0.03); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain); gain.connect(ringCtx.destination); osc.start(now); osc.stop(now + 0.26);
       };
-      playTut();
-      ringInterval = setInterval(playTut, 650);
+      playTut(); ringInterval = setInterval(playTut, 650);
     } catch (_) {}
   }
-
-  function stopRingtone() {
-    if (ringInterval) { clearInterval(ringInterval); ringInterval = null; }
-    if (navigator.vibrate) { try { navigator.vibrate(0); } catch (_) {} }
-    if (ringCtx) { try { ringCtx.close(); } catch (_) {} ringCtx = null; }
-  }
+  function stopRingtone() { if (ringInterval) { clearInterval(ringInterval); ringInterval = null; } if (navigator.vibrate) { try { navigator.vibrate(0); } catch (_) {} } if (ringCtx) { try { ringCtx.close(); } catch (_) {} ringCtx = null; } }
 
   function formatLastSeen(ts) {
     if (!ts) return "Offline";
-    const diffMin = Math.max(1, Math.floor((Date.now() - ts) / 60000));
-    if (diffMin < 60) return `Last seen ${diffMin}m ago`;
-    const hrs = Math.floor(diffMin / 60);
-    if (hrs < 24) return `Last seen ${hrs}h ago`;
-    return `Last seen ${Math.floor(hrs / 24)}d ago`;
+    const m = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+    if (m < 60) return `Last seen ${m}m ago`;
+    const h = Math.floor(m / 60);
+    return h < 24 ? `Last seen ${h}h ago` : `Last seen ${Math.floor(h / 24)}d ago`;
   }
-
-  function startPresence(userPhone) {
-    const p = normPhone(userPhone);
-    if (!p) return;
+  function startPresence(p) {
+    p = normPhone(p); if (!p) return;
     const statusRef = ref(rtdb, `status/${p}`);
-    const connectedRef = ref(rtdb, ".info/connected");
-    onValue(connectedRef, (snap) => {
+    onValue(ref(rtdb, ".info/connected"), (snap) => {
       if (snap.val() === false) return;
-      onDisconnect(statusRef).set({ online: false, lastSeen: rtdbTimestamp() })
-        .then(() => set(statusRef, { online: true, lastSeen: rtdbTimestamp() }));
+      onDisconnect(statusRef).set({ online: false, lastSeen: rtdbTimestamp() }).then(() => set(statusRef, { online: true, lastSeen: rtdbTimestamp() }));
     });
   }
-
-  async function setOfflineNow(userPhone) {
-    const p = normPhone(userPhone);
-    if (!p) return;
-    try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {}
-  }
+  async function setOfflineNow(p) { p = normPhone(p); if (!p) return; try { await set(ref(rtdb, `status/${p}`), { online: false, lastSeen: rtdbTimestamp() }); } catch (_) {} }
 
   async function recordCallLog({ rid, peerPhone, withVideo, direction, status, durationSec = 0 }) {
     if (!me || !peerPhone || !rid) return;
-    const peerName = getPeerLabel(peerPhone);
-    const callType = withVideo ? "Video call" : "Audio call";
-    const summaryText =
-      status === "answered"
-        ? `${callType} • ${formatDuration(durationSec)}`
-        : status === "no_answer"
-          ? `${callType} • No answer`
-          : status === "declined"
-            ? `${callType} • Declined`
-            : `${callType} • Missed`;
-
-    await addDoc(collection(db, "rooms", rid, "messages"), {
-      sender: me.phone, to: peerPhone, text: summaryText, msgType: "call_log",
-      callType: withVideo ? "video" : "audio", callStatus: status, durationSec, direction,
-      deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp()
-    }).catch(() => {});
-
-    await addDoc(collection(db, "users", me.phone, "callHistory"), {
-      peerPhone, peerName, withVideo, direction, status, durationSec, createdAt: serverTimestamp()
-    }).catch(() => {});
+    const peerName = getPeerLabel(peerPhone), callType = withVideo ? "Video call" : "Audio call";
+    const summaryText = status === "answered" ? `${callType} • ${formatDuration(durationSec)}` : status === "no_answer" ? `${callType} • No answer` : status === "declined" ? `${callType} • Declined` : `${callType} • Missed`;
+    await addDoc(collection(db, "rooms", rid, "messages"), { sender: me.phone, to: peerPhone, text: summaryText, msgType: "call_log", callType: withVideo ? "video" : "audio", callStatus: status, durationSec, direction, deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp() }).catch(() => {});
+    await addDoc(collection(db, "users", me.phone, "callHistory"), { peerPhone, peerName, withVideo, direction, status, durationSec, createdAt: serverTimestamp() }).catch(() => {});
   }
 
   function startCallHistoryListener() {
     if (unsubCallHistory) { unsubCallHistory(); unsubCallHistory = null; }
     if (!me) return;
-    unsubCallHistory = onSnapshot(
-      query(collection(db, "users", me.phone, "callHistory"), orderBy("createdAt", "desc")),
-      (snap) => {
-        const list = $("callHistoryList");
-        if (!list) return;
-        list.innerHTML = "";
-        if (snap.empty) {
-          list.innerHTML = `<div class="empty">No calls yet.<br/>Audio & video call history will appear here.</div>`;
-          return;
-        }
-        snap.docs.forEach((d) => {
-          const item = d.data();
-          const row = document.createElement("div");
-          row.className = "history-item";
-          const kind = item.withVideo ? "Video call" : "Audio call";
-          const dir = item.direction === "incoming" ? "Incoming" : "Outgoing";
-          const statusLabel =
-            item.status === "answered" ? `Answered • ${formatDuration(item.durationSec || 0)}`
-            : item.status === "no_answer" ? "No answer"
-            : item.status === "declined" ? "Declined" : "Missed";
-          const badgeClass = item.status === "answered" ? "history-badge ok" : "history-badge missed";
-
-          const left = document.createElement("div");
-          left.innerHTML = `<b>${item.peerName || item.peerPhone}</b><div class="sub">${item.peerPhone} • ${dir} ${kind}</div>`;
-          const right = document.createElement("div");
-          right.className = "row";
-          const badge = document.createElement("span");
-          badge.className = badgeClass;
-          badge.textContent = statusLabel;
-          const callBtn = document.createElement("button");
-          callBtn.className = "ghost sm";
-          callBtn.textContent = item.withVideo ? "Video" : "Audio";
-          callBtn.onclick = async () => {
-            await openChat(item.peerPhone, item.peerName || item.peerPhone);
-            startCall(!!item.withVideo);
-          };
-          right.appendChild(badge);
-          right.appendChild(callBtn);
-          row.appendChild(left);
-          row.appendChild(right);
-          list.appendChild(row);
-        });
-      }
-    );
+    unsubCallHistory = onSnapshot(query(collection(db, "users", me.phone, "callHistory"), orderBy("createdAt", "desc")), (snap) => {
+      const list = $("callHistoryList"); if (!list) return; list.innerHTML = "";
+      if (snap.empty) { list.innerHTML = `<div class="empty">No calls yet.<br/>Audio & video call history will appear here.</div>`; return; }
+      snap.docs.forEach((d) => {
+        const item = d.data(), row = document.createElement("div"); row.className = "history-item";
+        const kind = item.withVideo ? "Video call" : "Audio call", dir = item.direction === "incoming" ? "Incoming" : "Outgoing";
+        const statusLabel = item.status === "answered" ? `Answered • ${formatDuration(item.durationSec || 0)}` : item.status === "no_answer" ? "No answer" : item.status === "declined" ? "Declined" : "Missed";
+        const left = document.createElement("div"); left.innerHTML = `<b>${item.peerName || item.peerPhone}</b><div class="sub">${dir} ${kind}</div>`;
+        const right = document.createElement("div"); right.className = "row";
+        const badge = document.createElement("span"); badge.className = `history-badge ${item.status === "answered" ? "ok" : "missed"}`; badge.textContent = statusLabel;
+        const callBtn = document.createElement("button"); callBtn.className = "ghost sm"; callBtn.textContent = item.withVideo ? "Video" : "Audio";
+        callBtn.onclick = async () => { await openChat(item.peerPhone, item.peerName || item.peerPhone); startCall(!!item.withVideo); };
+        right.append(badge, callBtn); row.append(left, right); list.appendChild(row);
+      });
+    });
   }
 
   async function markIncomingMessagesDelivered(rid, docs) {
     if (!me) return;
-    const updates = [];
-    for (const d of docs) {
-      const m = d.data();
-      if (m.msgType === "call_log") continue;
-      if (m.sender !== me.phone && !m.deletedForEveryone && !m.delivered) {
-        updates.push(updateDoc(d.ref, { delivered: true, deliveredAt: serverTimestamp() }).catch(() => {}));
-      }
-    }
+    const updates = docs.filter((d) => { const m = d.data(); return m.msgType !== "call_log" && m.sender !== me.phone && !m.deletedForEveryone && !m.delivered; })
+      .map((d) => updateDoc(d.ref, { delivered: true, deliveredAt: serverTimestamp() }).catch(() => {}));
     if (updates.length) await Promise.all(updates);
   }
-
   async function markIncomingMessagesSeen(rid, docs) {
     if (!me || !activePeer || activeRoomId !== rid || $("chatScreen").classList.contains("hidden") || document.hidden) return;
-    const updates = [];
-    for (const d of docs) {
-      const m = d.data();
-      if (m.msgType === "call_log") continue;
-      if (m.sender !== me.phone && !m.deletedForEveryone && !m.seen) {
-        updates.push(updateDoc(d.ref, { delivered: true, seen: true, seenAt: serverTimestamp() }).catch(() => {}));
-      }
-    }
+    const updates = docs.filter((d) => { const m = d.data(); return m.msgType !== "call_log" && m.sender !== me.phone && !m.deletedForEveryone && !m.seen; })
+      .map((d) => updateDoc(d.ref, { delivered: true, seen: true, seenAt: serverTimestamp() }).catch(() => {}));
     if (updates.length) await Promise.all(updates);
   }
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && activeRoomId && latestRoomMessages.length) {
-      const docs = latestRoomMessages.map((x) => x.ref);
-      markIncomingMessagesSeen(activeRoomId, docs);
-    }
-  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && activeRoomId && latestRoomMessages.length) markIncomingMessagesSeen(activeRoomId, latestRoomMessages.map((x) => x.ref)); });
 
   function watchPeerPresence(targetPhone) {
     if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
-    const p = normPhone(targetPhone);
-    const el = $("callStatus");
-    if (!p || !el) return;
+    const p = normPhone(targetPhone); if (!p) return;
     unsubPeerStatus = onValue(ref(rtdb, `status/${p}`), (snap) => {
       const d = snap.val();
       peerOnline = Boolean(d?.online);
-      if (!d) { el.textContent = "Offline"; el.classList.add("offline"); renderMessagesList(); return; }
-      el.textContent = d.online ? "Online" : formatLastSeen(d.lastSeen);
-      el.classList.toggle("offline", !d.online);
+      latestPresenceText = !d ? "Offline" : (d.online ? "Online" : formatLastSeen(d.lastSeen));
+      renderChatTopbar();
       renderMessagesList();
     });
   }
@@ -701,57 +552,35 @@
     $("homeScreen").classList.toggle("hidden", name !== "home");
     $("callsScreen").classList.toggle("hidden", name !== "calls");
     $("chatScreen").classList.toggle("hidden", name !== "chat");
+    $("appRoot").classList.toggle("chat-mode", name === "chat");
   }
 
-  function clearGlobalCallListeners() {
-    globalCallUnsubs.forEach((fn) => fn());
-    globalCallUnsubs.clear();
-  }
-
+  function clearGlobalCallListeners() { globalCallUnsubs.forEach((fn) => fn()); globalCallUnsubs.clear(); }
   function watchCallRoomGlobal(rid) {
     if (!me || globalCallUnsubs.has(rid)) return;
     const callDoc = doc(db, "calls", rid);
     const unsub = onSnapshot(callDoc, async (snap) => {
       if (!snap.exists()) return;
-      const data = snap.data();
-      const cid = data.callId || "";
-
+      const data = snap.data(), cid = data.callId || "";
       if (data.status === "ended") {
-        if (pendingIncomingCall?.rid === rid) {
-          pendingIncomingCall = null;
-          $("incomingBanner").classList.add("hidden");
-          stopRingtone();
-        }
+        if (pendingIncomingCall?.rid === rid) { pendingIncomingCall = null; $("incomingBanner").classList.add("hidden"); stopRingtone(); }
         if (activeRoomId === rid && currentCallMeta && !currentCallMeta.logged) {
           currentCallMeta.logged = true;
-          const status = currentCallMeta.connected ? "answered" : "missed";
-          recordCallLog({
-            rid, peerPhone: currentCallMeta.peerPhone, withVideo: currentCallMeta.withVideo,
-            direction: currentCallMeta.direction, status, durationSec: callSeconds
-          });
+          recordCallLog({ rid, peerPhone: currentCallMeta.peerPhone, withVideo: currentCallMeta.withVideo, direction: currentCallMeta.direction, status: currentCallMeta.connected ? "answered" : "missed", durationSec: callSeconds });
           cleanupCallUI();
         }
         return;
       }
-
       if (data.status === "calling" && data.callee === me.phone && !pc) {
         if (cid && dismissedCallIds.has(cid)) return;
-        const label = data.withVideo ? "Video Call" : "Audio Call";
-        const callerName = getPeerLabel(data.caller);
         pendingIncomingCall = { rid, data };
-        $("incomingTitle").textContent = `Incoming ${label}`;
-        $("incomingSub").textContent = `From ${callerName} (${data.caller}) • Ringing`;
-        $("incomingBanner").classList.remove("hidden");
-        startRingtone();
-        return;
+        $("incomingTitle").textContent = `Incoming ${data.withVideo ? "Video Call" : "Audio Call"}`;
+        $("incomingSub").textContent = `From ${getPeerLabel(data.caller)} • Ringing`;
+        $("incomingBanner").classList.remove("hidden"); startRingtone(); return;
       }
-
       if (data.answer && pc && !remoteDescSet && activeRoomId === rid) {
-        clearNoAnswerTimer();
-        if (currentCallMeta) currentCallMeta.connected = true;
-        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-        remoteDescSet = true;
-        await flushPendingCandidates();
+        clearNoAnswerTimer(); if (currentCallMeta) currentCallMeta.connected = true;
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer)); remoteDescSet = true; await flushPendingCandidates();
         $("callStateText").textContent = "Answering... checking media";
       }
     });
@@ -762,383 +591,212 @@
     $("headerActions").innerHTML = "";
     if (!me) { $("myPhoneLabel").textContent = "Please sign in"; return; }
     $("myPhoneLabel").textContent = `${me.name || "User"} • ${me.phone}`;
-
-    const histBtn = document.createElement("button");
-    histBtn.className = "ghost sm";
-    histBtn.textContent = "Call History";
+    const histBtn = document.createElement("button"); histBtn.className = "ghost sm"; histBtn.textContent = "Call History";
     histBtn.onclick = () => { startCallHistoryListener(); showScreen("calls"); };
-
-    const btn = document.createElement("button");
-    btn.className = "ghost sm";
-    btn.textContent = "Sign out";
+    const btn = document.createElement("button"); btn.className = "ghost sm"; btn.textContent = "Sign out";
     btn.onclick = async () => {
-      stopRingtone();
-      clearGlobalCallListeners();
-      if (unsubCallHistory) { unsubCallHistory(); unsubCallHistory = null; }
-      await setOfflineNow(me.phone);
-      localStorage.removeItem("sh_me"); me = null; activePeer = null; activePeerName = ""; activePeerPhoto = "";
+      stopRingtone(); clearGlobalCallListeners(); if (unsubCallHistory) { unsubCallHistory(); unsubCallHistory = null; }
+      await setOfflineNow(me.phone); localStorage.removeItem("sh_me"); me = null; activePeer = null;
       if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
       showScreen("auth"); renderHeader();
     };
-
-    $("headerActions").appendChild(histBtn);
-    $("headerActions").appendChild(btn);
+    $("headerActions").append(histBtn, btn);
   }
-
   $("backFromCallsBtn").onclick = () => { showScreen("home"); loadContacts(); };
 
   function renderContactList(items) {
     const list = $("contactsList"); list.innerHTML = "";
-    if (!items.length) {
-      list.innerHTML = `<div class="empty">No matching contacts found.<br/>Add a name & phone number above to search.</div>`;
-      return;
-    }
+    if (!items.length) { list.innerHTML = `<div class="empty">No matching contacts found.<br/>Add a name & phone number above to search.</div>`; return; }
     items.forEach(({ phone, displayName, photoUrl }) => {
-      const el = document.createElement("div");
-      el.className = "contact";
-      const left = document.createElement("div");
-      left.className = "row";
-      left.style.gap = "10px";
+      const el = document.createElement("div"); el.className = "contact";
+      const left = document.createElement("div"); left.className = "row"; left.style.gap = "10px";
       left.appendChild(createAvatarEl("avatar", displayName, photoUrl));
-      const info = document.createElement("div");
-      info.innerHTML = `<b>${displayName}</b><div class="sub">${phone} • <span id="listStatus_${phone}">Checking...</span></div>`;
-      left.appendChild(info);
-      el.appendChild(left);
-      const chev = document.createElement("span");
-      chev.textContent = "›";
-      el.appendChild(chev);
-      el.onclick = () => openChat(phone, displayName, photoUrl);
-      list.appendChild(el);
+      const info = document.createElement("div"); info.innerHTML = `<b>${displayName}</b><div class="sub"><span id="listStatus_${phone}">Checking...</span></div>`;
+      left.appendChild(info); el.appendChild(left);
+      const chev = document.createElement("span"); chev.textContent = "›"; el.appendChild(chev);
+      el.onclick = () => openChat(phone, displayName, photoUrl); list.appendChild(el);
       onValue(ref(rtdb, `status/${normPhone(phone)}`), (st) => {
-        const span = document.getElementById(`listStatus_${phone}`);
-        if (!span) return;
-        const d = st.val();
-        span.textContent = !d ? "Offline" : (d.online ? "Online" : formatLastSeen(d.lastSeen));
+        const span = document.getElementById(`listStatus_${phone}`); if (!span) return;
+        const d = st.val(); span.textContent = !d ? "Offline" : (d.online ? "Online" : formatLastSeen(d.lastSeen));
       });
     });
   }
 
   async function loadContacts() {
     const snap = await getDoc(doc(db, "users", me.phone));
-    const data = snap.exists() ? snap.data() : {};
-    const phones = data.contacts || [];
-    const aliases = data.contactNames || {};
-
+    const data = snap.exists() ? snap.data() : {}, phones = data.contacts || [], aliases = data.contactNames || {};
     phones.forEach((phone) => watchCallRoomGlobal(roomIdFor(me.phone, phone)));
-
-    if (!phones.length) {
-      cachedContacts = [];
-      $("contactsList").innerHTML = `<div class="empty">Home screen is empty.<br/>Enter a name and phone number above and tap <b>Add</b>.</div>`;
-      return;
-    }
+    if (!phones.length) { cachedContacts = []; $("contactsList").innerHTML = `<div class="empty">Home screen is empty.<br/>Enter a name and phone number above and tap <b>Add</b>.</div>`; return; }
     const rows = [];
     for (const phone of phones) {
-      const pSnap = await getDoc(doc(db, "users", phone));
-      const profile = pSnap.exists() ? pSnap.data() : {};
-      const displayName = aliases[phone] || profile.name || phone;
-      const photoUrl = profile.photoUrl || "";
-      rows.push({ phone, displayName, photoUrl });
+      const pSnap = await getDoc(doc(db, "users", phone)), profile = pSnap.exists() ? pSnap.data() : {};
+      rows.push({ phone, displayName: aliases[phone] || profile.name || phone, photoUrl: profile.photoUrl || "" });
     }
     cachedContacts = rows;
     const q = ($("searchInput").value || "").trim().toLowerCase();
-    const filtered = q ? rows.filter((r) => r.displayName.toLowerCase().includes(q) || r.phone.toLowerCase().includes(q)) : rows;
-    renderContactList(filtered);
+    renderContactList(q ? rows.filter((r) => r.displayName.toLowerCase().includes(q) || r.phone.toLowerCase().includes(q)) : rows);
   }
-
   $("searchInput").oninput = () => {
     const q = ($("searchInput").value || "").trim().toLowerCase();
-    const filtered = q ? cachedContacts.filter((r) => r.displayName.toLowerCase().includes(q) || r.phone.toLowerCase().includes(q)) : cachedContacts;
-    renderContactList(filtered);
+    renderContactList(q ? cachedContacts.filter((r) => r.displayName.toLowerCase().includes(q) || r.phone.toLowerCase().includes(q)) : cachedContacts);
   };
 
   $("loginBtn").onclick = async () => {
-    const phone = normPhone($("authPhone").value);
-    if (phone.length < 6) return alert("Please enter a valid phone number.");
-    const name = $("authName").value.trim() || phone;
-    const photoUrl = $("authPhoto").value.trim() || "";
+    const phone = normPhone($("authPhone").value); if (phone.length < 6) return alert("Please enter a valid phone number.");
+    const name = $("authName").value.trim() || phone, photoUrl = $("authPhoto").value.trim() || "";
     me = { phone, name, photoUrl }; localStorage.setItem("sh_me", JSON.stringify(me));
     await setDoc(doc(db, "users", phone), { phone, name, photoUrl, updatedAt: serverTimestamp() }, { merge: true });
     startPresence(phone); startCallHistoryListener(); renderHeader(); showScreen("home"); loadContacts();
   };
 
   $("addContactBtn").onclick = async () => {
-    const target = normPhone($("addPhoneInput").value);
-    const savedName = $("addNameInput").value.trim() || target;
+    const target = normPhone($("addPhoneInput").value), savedName = $("addNameInput").value.trim() || target;
     if (target.length < 6 || target === me.phone) return alert("Enter another valid phone number.");
-    const refDoc = doc(db, "users", me.phone);
-    const snap = await getDoc(refDoc);
-    const data = snap.exists() ? snap.data() : {};
-    const existing = data.contacts || [];
-    const contactNames = { ...(data.contactNames || {}), [target]: savedName };
-    const nextContacts = existing.includes(target) ? existing : [...existing, target];
-    await setDoc(refDoc, { phone: me.phone, name: me.name, contacts: nextContacts, contactNames }, { merge: true });
-    $("addNameInput").value = ""; $("addPhoneInput").value = "";
-    loadContacts();
+    const refDoc = doc(db, "users", me.phone), snap = await getDoc(refDoc), data = snap.exists() ? snap.data() : {};
+    const existing = data.contacts || [], contactNames = { ...(data.contactNames || {}), [target]: savedName };
+    await setDoc(refDoc, { phone: me.phone, name: me.name, contacts: existing.includes(target) ? existing : [...existing, target], contactNames }, { merge: true });
+    $("addNameInput").value = ""; $("addPhoneInput").value = ""; loadContacts();
   };
 
   function renderMessagesList() {
-    const box = $("messagesBox");
-    const prevScroll = box.scrollTop;
-    const wasAtBottom = box.scrollHeight - box.clientHeight <= prevScroll + 40;
+    const box = $("messagesBox"), wasAtBottom = box.scrollHeight - box.clientHeight <= box.scrollTop + 40;
     box.innerHTML = "";
-
     const visibleItems = latestRoomMessages.filter(({ m }) => !(m.deletedFor && m.deletedFor[me.phone]));
-
-    let lastMyVisibleIdx = -1;
-    let lastSeenMyIdx = -1;
+    let lastMyVisibleIdx = -1, lastSeenMyIdx = -1;
     for (let i = visibleItems.length - 1; i >= 0; i--) {
-      const m = visibleItems[i].m;
-      if (m.msgType === "call_log") continue;
+      const m = visibleItems[i].m; if (m.msgType === "call_log") continue;
       if (m.sender === me.phone && !m.deletedForEveryone) {
         if (lastMyVisibleIdx === -1) lastMyVisibleIdx = i;
         if (m.seen && lastSeenMyIdx === -1) lastSeenMyIdx = i;
       }
     }
-
-    const peerLabel = getPeerLabel(activePeer);
-    const peerPhoto = getPeerPhoto(activePeer);
-
+    const peerLabel = getPeerLabel(activePeer), peerPhoto = getPeerPhoto(activePeer);
     visibleItems.forEach(({ id, m }, idx) => {
       if (m.msgType === "call_log") {
-        const col = document.createElement("div");
-        col.className = "msg-col call-log";
-        const pill = document.createElement("div");
-        const isOk = m.callStatus === "answered";
-        pill.className = `call-log-pill ${isOk ? "ok" : "missed"}`;
-        const icon = m.callType === "video" ? "🎥" : "📞";
-        pill.textContent = `${icon} ${m.text || "Call"}`;
-        col.appendChild(pill);
-        box.appendChild(col);
-        return;
+        const col = document.createElement("div"); col.className = "msg-col call-log";
+        const pill = document.createElement("div"); pill.className = `call-log-pill ${m.callStatus === "answered" ? "ok" : "missed"}`;
+        pill.textContent = `${m.callType === "video" ? "🎥" : "📞"} ${m.text || "Call"}`;
+        col.appendChild(pill); box.appendChild(col); return;
       }
-
-      const isMe = m.sender === me.phone;
-      const isSelected = selectedMessages.has(id);
-
-      const col = document.createElement("div");
-      col.className = `msg-col ${isMe ? "me" : "them"}`;
-
-      const wrap = document.createElement("div");
-      wrap.className = `msg-wrap ${isMe ? "me" : "them"} ${isSelected ? "selected" : ""}`;
-
+      const isMe = m.sender === me.phone, isSelected = selectedMessages.has(id);
+      const col = document.createElement("div"); col.className = `msg-col ${isMe ? "me" : "them"}`;
+      const wrap = document.createElement("div"); wrap.className = `msg-wrap ${isMe ? "me" : "them"} ${isSelected ? "selected" : ""}`;
       if (!isMe && !m.deletedForEveryone) {
         const prev = visibleItems[idx - 1]?.m;
-        const showPeerAvatar = !prev || prev.sender === me.phone || prev.deletedForEveryone || prev.msgType === "call_log";
-        if (showPeerAvatar) {
-          wrap.appendChild(createAvatarEl("peer-bubble-avatar", peerLabel, peerPhoto));
-        } else {
-          const spacer = document.createElement("div");
-          spacer.style.width = "24px";
-          spacer.style.flexShrink = "0";
-          wrap.appendChild(spacer);
-        }
+        if (!prev || prev.sender === me.phone || prev.deletedForEveryone || prev.msgType === "call_log") wrap.appendChild(createAvatarEl("peer-bubble-avatar", peerLabel, peerPhoto));
+        else { const sp = document.createElement("div"); sp.style.width = "24px"; sp.style.flexShrink = "0"; wrap.appendChild(sp); }
       }
-
       if (selectionMode && !m.deletedForEveryone) {
-        const chk = document.createElement("div");
-        chk.className = "msg-check";
-        chk.textContent = isSelected ? "✓" : "";
-        chk.onclick = () => toggleMessageMark(id, m.sender);
-        wrap.appendChild(chk);
+        const chk = document.createElement("div"); chk.className = "msg-check"; chk.textContent = isSelected ? "✓" : "";
+        chk.onclick = () => toggleMessageMark(id, m.sender); wrap.appendChild(chk);
       }
-
       const div = document.createElement("div");
       if (m.deletedForEveryone) {
-        div.className = "msg deleted";
-        div.textContent = isMe ? "You unsent a message" : "This message was unsent";
-        wrap.appendChild(div);
-        col.appendChild(wrap);
-        box.appendChild(col);
-        return;
+        div.className = "msg deleted"; div.textContent = isMe ? "You unsent a message" : "This message was unsent";
+        wrap.appendChild(div); col.appendChild(wrap); box.appendChild(col); return;
       }
-
       div.className = `msg ${isMe ? "me" : "them"}`;
       if (m.text) appendTextWithLinks(div, m.text);
       const src = m.mediaUrl || m.mediaData;
-      if (m.mediaType === "image" && src) { const img = document.createElement("img"); img.src = src; div.appendChild(img); }
+      if (m.mediaType === "image" && src) {
+        const img = document.createElement("img"); img.src = src; div.appendChild(img);
+        const dl = document.createElement("a"); dl.className = "dl-link"; dl.href = src; dl.download = `sh-photo-${id}.jpg`; dl.textContent = "Save Photo";
+        dl.addEventListener("pointerdown", (ev) => ev.stopPropagation()); div.appendChild(dl);
+      }
       if (m.mediaType === "video" && src) { const vid = document.createElement("video"); vid.src = src; vid.controls = true; vid.playsInline = true; div.appendChild(vid); }
       if (m.mediaType === "audio" && src) { const aud = document.createElement("audio"); aud.src = src; aud.controls = true; aud.preload = "metadata"; div.appendChild(aud); }
-
       let pressTimer = null, longPressed = false;
-      const startPress = () => {
-        longPressed = false;
-        pressTimer = setTimeout(() => {
-          longPressed = true;
-          if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} }
-          toggleMessageMark(id, m.sender);
-        }, 450);
-      };
+      const startPress = () => { longPressed = false; pressTimer = setTimeout(() => { longPressed = true; if (navigator.vibrate) { try { navigator.vibrate(30); } catch (_) {} } toggleMessageMark(id, m.sender); }, 450); };
       const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
-
-      div.addEventListener("pointerdown", startPress);
-      div.addEventListener("pointerup", cancelPress);
-      div.addEventListener("pointercancel", cancelPress);
-      div.addEventListener("pointerleave", cancelPress);
+      div.addEventListener("pointerdown", startPress); div.addEventListener("pointerup", cancelPress); div.addEventListener("pointercancel", cancelPress); div.addEventListener("pointerleave", cancelPress);
       div.addEventListener("contextmenu", (ev) => { ev.preventDefault(); toggleMessageMark(id, m.sender); });
-      div.onclick = () => {
-        if (longPressed) { longPressed = false; return; }
-        if (selectionMode) toggleMessageMark(id, m.sender);
-      };
-
-      wrap.appendChild(div);
-      col.appendChild(wrap);
-
+      div.onclick = () => { if (longPressed) { longPressed = false; return; } if (selectionMode) toggleMessageMark(id, m.sender); };
+      wrap.appendChild(div); col.appendChild(wrap);
       if (isMe) {
-        if (idx === lastSeenMyIdx) {
-          const rec = document.createElement("div");
-          rec.className = "receipt-row";
-          rec.title = `Seen by ${peerLabel}`;
-          rec.appendChild(createAvatarEl("seen-avatar", peerLabel, peerPhoto));
-          col.appendChild(rec);
-        } else if (idx === lastMyVisibleIdx && lastSeenMyIdx === -1) {
-          const rec = document.createElement("div");
-          rec.className = "receipt-row";
-          rec.textContent = (m.delivered || peerOnline) ? "Delivered" : "Sent";
-          col.appendChild(rec);
-        }
+        if (idx === lastSeenMyIdx) { const rec = document.createElement("div"); rec.className = "receipt-row"; rec.appendChild(createAvatarEl("seen-avatar", peerLabel, peerPhoto)); col.appendChild(rec); }
+        else if (idx === lastMyVisibleIdx && lastSeenMyIdx === -1) { const rec = document.createElement("div"); rec.className = "receipt-row"; rec.textContent = (m.delivered || peerOnline) ? "Delivered" : "Sent"; col.appendChild(rec); }
       }
-
       box.appendChild(col);
     });
-
     if (wasAtBottom) box.scrollTop = box.scrollHeight;
   }
 
   async function openChat(peerPhone, peerName = "", peerPhoto = "") {
-    activePeer = peerPhone;
-    activePeerName = peerName || getPeerLabel(peerPhone);
-    activePeerPhoto = peerPhoto || getPeerPhoto(peerPhone);
-    $("chatPeerTitle").textContent = `${activePeerName} (${peerPhone})`;
-    exitSelectionMode();
-    showScreen("chat"); watchPeerPresence(peerPhone);
-    const rid = roomIdFor(me.phone, peerPhone);
-    activeRoomId = rid;
-    watchCallRoomGlobal(rid);
+    activePeer = peerPhone; activePeerName = peerName || getPeerLabel(peerPhone); activePeerPhoto = peerPhoto || getPeerPhoto(peerPhone);
+    showPeerPhone = false; latestPresenceText = "Checking...";
+    renderChatTopbar(); exitSelectionMode(); showScreen("chat"); watchPeerPresence(peerPhone);
+    const rid = roomIdFor(me.phone, peerPhone); activeRoomId = rid; watchCallRoomGlobal(rid);
     if (unsubMsgs) unsubMsgs();
     unsubMsgs = onSnapshot(query(collection(db, "rooms", rid, "messages"), orderBy("createdAt", "asc")), (snap) => {
       latestRoomMessages = snap.docs.map((d) => ({ id: d.id, m: d.data(), ref: d.ref }));
-      renderMessagesList();
-      markIncomingMessagesDelivered(rid, snap.docs);
-      markIncomingMessagesSeen(rid, snap.docs);
+      renderMessagesList(); markIncomingMessagesDelivered(rid, snap.docs); markIncomingMessagesSeen(rid, snap.docs);
     });
   }
-
   $("backHomeBtn").onclick = () => {
-    if (unsubMsgs) unsubMsgs();
-    if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
-    peerOnline = false;
-    exitSelectionMode();
-    $("emojiPanel").classList.add("hidden");
+    if (unsubMsgs) unsubMsgs(); if (unsubPeerStatus) { unsubPeerStatus(); unsubPeerStatus = null; }
+    peerOnline = false; showPeerPhone = false; exitSelectionMode(); $("emojiPanel").classList.add("hidden");
     activePeer = null; activePeerName = ""; activePeerPhoto = ""; showScreen("home"); loadContacts();
   };
 
   async function sendMessage({ text = "", mediaType = null, mediaUrl = null, mediaData = null }) {
     if (!activePeer) return;
-    await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), {
-      sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData,
-      delivered: false, deliveredAt: null, seen: false, seenAt: null,
-      deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp()
-    });
+    await addDoc(collection(db, "rooms", roomIdFor(me.phone, activePeer), "messages"), { sender: me.phone, to: activePeer, text, mediaType, mediaUrl, mediaData, delivered: false, deliveredAt: null, seen: false, seenAt: null, deletedForEveryone: false, deletedFor: {}, createdAt: serverTimestamp() });
   }
-
-  $("sendBtn").onclick = async () => {
-    const t = $("msgInput").value.trim(); if (!t) return;
-    $("msgInput").value = ""; await sendMessage({ text: t });
-  };
+  $("sendBtn").onclick = async () => { const t = $("msgInput").value.trim(); if (!t) return; $("msgInput").value = ""; await sendMessage({ text: t }); };
 
   function uploadToCloudinary(file, isVid) {
     return new Promise((resolve, reject) => {
       if (!CLOUD_NAME || !UPLOAD_PRESET) return reject(new Error("no_cloudinary"));
-      const xhr = new XMLHttpRequest();
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("upload_preset", UPLOAD_PRESET);
-      const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`;
-      xhr.open("POST", endpoint);
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) $("callStatus").textContent = `Uploading HD media... ${Math.round((ev.loaded / ev.total) * 100)}%`;
-      };
-      xhr.onload = () => {
-        try {
-          const data = JSON.parse(xhr.responseText || "{}");
-          if (xhr.status >= 200 && xhr.status < 300 && data.secure_url) resolve(data.secure_url);
-          else reject(new Error("cloudinary_failed"));
-        } catch (_) { reject(new Error("cloudinary_parse_failed")); }
-      };
-      xhr.onerror = () => reject(new Error("cloudinary_network_failed"));
-      xhr.send(fd);
+      const xhr = new XMLHttpRequest(), fd = new FormData();
+      fd.append("file", file); fd.append("upload_preset", UPLOAD_PRESET);
+      xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${isVid ? "video" : "image"}/upload`);
+      xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) { latestPresenceText = `Uploading ${Math.round((ev.loaded / ev.total) * 100)}%`; renderChatTopbar(); } };
+      xhr.onload = () => { try { const d = JSON.parse(xhr.responseText || "{}"); if (xhr.status >= 200 && xhr.status < 300 && d.secure_url) resolve(d.secure_url); else reject(new Error("cloudinary_failed")); } catch (_) { reject(new Error("cloudinary_parse_failed")); } };
+      xhr.onerror = () => reject(new Error("cloudinary_network_failed")); xhr.send(fd);
     });
   }
-
   function compressImageToDataUrl(file, maxSide = 900, quality = 0.72) {
     return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
+      const img = new Image(), url = URL.createObjectURL(file);
       img.onload = () => {
-        URL.revokeObjectURL(url);
-        let { width, height } = img;
+        URL.revokeObjectURL(url); let { width, height } = img;
         if (width > height && width > maxSide) { height = Math.round((height * maxSide) / width); width = maxSide; }
         else if (height > maxSide) { width = Math.round((width * maxSide) / height); height = maxSide; }
-        const canvas = document.createElement("canvas");
-        canvas.width = width; canvas.height = height;
-        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve(dataUrl.length > 780000 ? canvas.toDataURL("image/jpeg", 0.5) : dataUrl);
+        const c = document.createElement("canvas"); c.width = width; c.height = height; c.getContext("2d").drawImage(img, 0, 0, width, height);
+        const out = c.toDataURL("image/jpeg", quality); resolve(out.length > 780000 ? c.toDataURL("image/jpeg", 0.5) : out);
       };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("img_load_failed")); };
-      img.src = url;
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("img_load_failed")); }; img.src = url;
     });
   }
-
   async function uploadMediaSmart(file, isVid) {
     if (CLOUD_NAME && UPLOAD_PRESET) return { url: await uploadToCloudinary(file, isVid) };
-    if (!isVid) {
-      $("callStatus").textContent = "Compressing photo (Spark fallback)...";
-      return { dataUrl: await compressImageToDataUrl(file, 800, 0.65) };
-    }
-    throw new Error("Video upload needs CLOUD_NAME & UPLOAD_PRESET (Firebase Storage requires Blaze)");
+    if (!isVid) { latestPresenceText = "Compressing..."; renderChatTopbar(); return { dataUrl: await compressImageToDataUrl(file, 800, 0.65) }; }
+    throw new Error("Video upload needs CLOUD_NAME & UPLOAD_PRESET");
   }
 
   $("voiceBtn").onclick = async () => {
     if (!activePeer) return;
     if (!isRecordingVoice) {
       try {
-        voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        voiceChunks = [];
-        mediaRecorder = new MediaRecorder(voiceStream);
+        voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true }); voiceChunks = []; mediaRecorder = new MediaRecorder(voiceStream);
         mediaRecorder.ondataavailable = (ev) => { if (ev.data.size > 0) voiceChunks.push(ev.data); };
         mediaRecorder.onstop = async () => {
-          const mime = mediaRecorder.mimeType || "audio/webm";
-          const blob = new Blob(voiceChunks, { type: mime });
+          const mime = mediaRecorder.mimeType || "audio/webm", blob = new Blob(voiceChunks, { type: mime });
           if (voiceStream) { voiceStream.getTracks().forEach((t) => t.stop()); voiceStream = null; }
           if (blob.size < 400) return;
-          try {
-            const url = await uploadToCloudinary(new File([blob], "voice.webm", { type: mime }), true);
-            await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: url });
-          } catch (_) {
-            const reader = new FileReader();
-            reader.onload = async () => { await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: reader.result }); };
-            reader.readAsDataURL(blob);
-          } finally { watchPeerPresence(activePeer); }
+          try { const url = await uploadToCloudinary(new File([blob], "voice.webm", { type: mime }), true); await sendMessage({ text: "Voice message", mediaType: "audio", mediaUrl: url }); }
+          catch (_) { const r = new FileReader(); r.onload = async () => { await sendMessage({ text: "Voice message", mediaType: "audio", mediaData: r.result }); }; r.readAsDataURL(blob); }
+          finally { watchPeerPresence(activePeer); }
         };
-        mediaRecorder.start();
-        isRecordingVoice = true;
-        $("voiceBtn").classList.add("recording");
-        $("voiceBtn").textContent = "⏹ Stop";
+        mediaRecorder.start(); isRecordingVoice = true; $("voiceBtn").classList.add("recording"); $("voiceBtn").textContent = "⏹";
       } catch (_) { alert("Microphone permission denied."); }
-    } else {
-      isRecordingVoice = false;
-      $("voiceBtn").classList.remove("recording");
-      $("voiceBtn").textContent = "🎤 Voice";
-      try { mediaRecorder?.stop(); } catch (_) {}
-    }
+    } else { isRecordingVoice = false; $("voiceBtn").classList.remove("recording"); $("voiceBtn").textContent = "🎤"; try { mediaRecorder?.stop(); } catch (_) {} }
   };
 
   $("mediaInput").onchange = async (e) => {
     const file = e.target.files?.[0]; if (!file || !activePeer) return;
     const isVid = file.type.startsWith("video/");
     if (file.size > 100 * 1024 * 1024) { e.target.value = ""; return alert("Select a photo/video under 100 MB."); }
-    $("callStatus").textContent = "Uploading HD media... 0%";
     try {
       const res = await uploadMediaSmart(file, isVid);
       if (res.url) await sendMessage({ text: isVid ? "HD Video" : "HD Photo", mediaType: isVid ? "video" : "image", mediaUrl: res.url });
@@ -1149,314 +807,138 @@
 
   const HAS_TURN = Boolean(TURN_USERNAME && TURN_PASSWORD);
   const iceServers = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
-  if (HAS_TURN) {
-    iceServers.push({
-      urls: ["turn:a.relay.metered.ca:80", "turn:a.relay.metered.ca:443", "turns:a.relay.metered.ca:443?transport=tcp"],
-      username: TURN_USERNAME, credential: TURN_PASSWORD
-    });
-  }
+  if (HAS_TURN) iceServers.push({ urls: ["turn:a.relay.metered.ca:80", "turn:a.relay.metered.ca:443", "turns:a.relay.metered.ca:443?transport=tcp"], username: TURN_USERNAME, credential: TURN_PASSWORD });
   const rtcConfig = { iceServers, iceTransportPolicy: "all" };
 
   async function clearCandidateSubcollections(callDoc) {
-    for (const colName of ["callerCandidates", "calleeCandidates"]) {
-      try {
-        const snap = await getDocs(collection(callDoc, colName));
-        await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
-      } catch (_) {}
-    }
+    for (const c of ["callerCandidates", "calleeCandidates"]) { try { const s = await getDocs(collection(callDoc, c)); await Promise.all(s.docs.map((d) => deleteDoc(d.ref))); } catch (_) {} }
   }
-
-  function refreshRemoteAvatarVisibility() {
-    const hasVideo = !!remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted);
-    $("remoteAvatarBadge").classList.toggle("hidden", hasVideo);
-  }
-
+  function refreshRemoteAvatarVisibility() { const hasVideo = !!remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === "live" && !t.muted); $("remoteAvatarBadge").classList.toggle("hidden", hasVideo); }
   function applyVideoSwapLayout() {
     const stage = $("mainVideoStage"), pip = $("localPipBox"), rv = $("remoteVideo"), lv = $("localVideo");
     stage.innerHTML = ""; pip.innerHTML = "";
-    const audioEl = document.createElement("audio");
-    audioEl.id = "remoteAudio"; audioEl.autoplay = true; audioEl.playsInline = true;
-    audioEl.srcObject = remoteStream || null; audioEl.muted = isSpeakerOff;
+    const audioEl = document.createElement("audio"); audioEl.id = "remoteAudio"; audioEl.autoplay = true; audioEl.playsInline = true; audioEl.srcObject = remoteStream || null; audioEl.muted = isSpeakerOff;
     stage.appendChild(audioEl);
-    if (isSwapped) {
-      lv.className = "main-view" + (facingMode === "user" ? " mirror" : "");
-      rv.className = facingMode === "user" ? "mirror" : "";
-      stage.appendChild(lv); pip.appendChild(rv);
-    } else {
-      rv.className = "main-view"; lv.className = facingMode === "user" ? "mirror" : "";
-      stage.appendChild(rv); pip.appendChild(lv);
-    }
+    if (isSwapped) { lv.className = "main-view" + (facingMode === "user" ? " mirror" : ""); rv.className = facingMode === "user" ? "mirror" : ""; stage.appendChild(lv); pip.appendChild(rv); }
+    else { rv.className = "main-view"; lv.className = facingMode === "user" ? "mirror" : ""; stage.appendChild(rv); pip.appendChild(lv); }
     rv.play().catch(() => {}); lv.play().catch(() => {}); audioEl.play().catch(() => {});
   }
-
   $("localPipBox").onclick = () => { if (!$("localPipBox").classList.contains("hidden")) { isSwapped = !isSwapped; applyVideoSwapLayout(); } };
 
   function attachPeerConnection(callDoc, withVideo, candidateColName) {
-    remoteDescSet = false; pendingCandidates = []; selectedIceType = "none";
-    remoteStream = new MediaStream();
-    $("remoteVideo").srcObject = remoteStream; $("remoteAudio").srcObject = remoteStream;
-    refreshRemoteAvatarVisibility();
+    remoteDescSet = false; pendingCandidates = []; selectedIceType = "none"; remoteStream = new MediaStream();
+    $("remoteVideo").srcObject = remoteStream; $("remoteAudio").srcObject = remoteStream; refreshRemoteAvatarVisibility();
     if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking";
-    pc = new RTCPeerConnection(rtcConfig);
-    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    pc = new RTCPeerConnection(rtcConfig); localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
     pc.ontrack = (ev) => {
-      stopRingtone(); clearNoAnswerTimer();
-      if (currentCallMeta) currentCallMeta.connected = true;
+      stopRingtone(); clearNoAnswerTimer(); if (currentCallMeta) currentCallMeta.connected = true;
       const stream = (ev.streams && ev.streams[0]) || remoteStream;
-      stream.getTracks().forEach((t) => {
-        if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t);
-        t.onunmute = refreshRemoteAvatarVisibility; t.onmute = refreshRemoteAvatarVisibility;
-      });
-      $("remoteVideo").srcObject = remoteStream; $("remoteAudio").srcObject = remoteStream;
-      $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff;
-      $("remoteVideo").play().catch(() => {}); $("remoteAudio").play().catch(() => {});
-      refreshRemoteAvatarVisibility();
-      if (!callTimerInterval) startCallTimer();
-      $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
+      stream.getTracks().forEach((t) => { if (!remoteStream.getTracks().some((rt) => rt.id === t.id)) remoteStream.addTrack(t); t.onunmute = refreshRemoteAvatarVisibility; t.onmute = refreshRemoteAvatarVisibility; });
+      $("remoteVideo").srcObject = remoteStream; $("remoteAudio").srcObject = remoteStream; $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff;
+      $("remoteVideo").play().catch(() => {}); $("remoteAudio").play().catch(() => {}); refreshRemoteAvatarVisibility();
+      if (!callTimerInterval) startCallTimer(); $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
     };
     pc.oniceconnectionstatechange = async () => {
       const st = pc?.iceConnectionState;
       if (st === "connected" || st === "completed") {
-        stopRingtone(); clearNoAnswerTimer();
-        if (currentCallMeta) currentCallMeta.connected = true;
-        if (!callTimerInterval) startCallTimer();
-        try {
-          const stats = await pc.getStats();
-          stats.forEach((report) => {
-            if (report.type === "candidate-pair" && report.state === "succeeded" && report.nominated) {
-              const localCand = stats.get(report.localCandidateId);
-              if (localCand?.candidateType) selectedIceType = localCand.candidateType;
-            }
-          });
-        } catch (_) {}
-        if ($("iceDiagText")) $("iceDiagText").textContent = `Path: ${selectedIceType}`;
-        $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
-      } else if (st === "checking") {
-        if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking";
-        $("callStateText").textContent = "Checking network path...";
-      } else if (st === "failed" || st === "disconnected") {
-        stopCallTimer();
-        if ($("iceDiagText")) $("iceDiagText").textContent = "Path: blocked (TURN needed)";
-        $("callStateText").textContent = HAS_TURN ? "Network blocked — retrying..." : "Missing TURN! Add TURN credentials";
-      }
+        stopRingtone(); clearNoAnswerTimer(); if (currentCallMeta) currentCallMeta.connected = true; if (!callTimerInterval) startCallTimer();
+        try { const stats = await pc.getStats(); stats.forEach((r) => { if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) { const lc = stats.get(r.localCandidateId); if (lc?.candidateType) selectedIceType = lc.candidateType; } }); } catch (_) {}
+        if ($("iceDiagText")) $("iceDiagText").textContent = `Path: ${selectedIceType}`; $("callStateText").textContent = withVideo ? "Video Call Connected" : "Audio Call Connected";
+      } else if (st === "checking") { if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: checking"; $("callStateText").textContent = "Checking network path..."; }
+      else if (st === "failed" || st === "disconnected") { stopCallTimer(); if ($("iceDiagText")) $("iceDiagText").textContent = "Path: blocked"; $("callStateText").textContent = HAS_TURN ? "Retrying..." : "Missing TURN!"; }
     };
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate) addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON()).catch(() => {});
-    };
+    pc.onicecandidate = (ev) => { if (ev.candidate) addDoc(collection(callDoc, candidateColName), ev.candidate.toJSON()).catch(() => {}); };
   }
-
   function listenRemoteCandidates(callDoc, subColName) {
     if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
     const seen = new Set();
     unsubCandidates = onSnapshot(collection(callDoc, subColName), async (snap) => {
-      for (const d of snap.docs) {
-        if (seen.has(d.id)) continue; seen.add(d.id);
-        const cand = new RTCIceCandidate(d.data());
-        if (remoteDescSet && pc) { try { await pc.addIceCandidate(cand); } catch (_) {} }
-        else pendingCandidates.push(cand);
-      }
+      for (const d of snap.docs) { if (seen.has(d.id)) continue; seen.add(d.id); const cand = new RTCIceCandidate(d.data()); if (remoteDescSet && pc) { try { await pc.addIceCandidate(cand); } catch (_) {} } else pendingCandidates.push(cand); }
     });
   }
-
-  async function flushPendingCandidates() {
-    if (!pc) return;
-    for (const cand of pendingCandidates) { try { await pc.addIceCandidate(cand); } catch (_) {} }
-    pendingCandidates = [];
-  }
-
+  async function flushPendingCandidates() { if (!pc) return; for (const c of pendingCandidates) { try { await pc.addIceCandidate(c); } catch (_) {} } pendingCandidates = []; }
   async function requestCallMedia(withVideo, mode = "user") {
-    try {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: withVideo ? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 }, facingMode: mode } : false
-      });
-    } catch (_) {
-      if (withVideo) { try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: mode } }); } catch (_) {} }
-      return null;
-    }
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: withVideo ? { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 }, facingMode: mode } : false }); }
+    catch (_) { if (withVideo) { try { return await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: mode } }); } catch (_) {} } return null; }
   }
-
   function setupCallModalUI(peerPhone, label, withVideo, isOnlinePeer) {
     facingMode = "user"; isSwapped = false; isMuted = false; isCamOff = !withVideo; isSpeakerOff = false;
-    const peerName = getPeerLabel(peerPhone), peerPhoto = getPeerPhoto(peerPhone);
-    const badge = $("callAvatarLetters"), av = createAvatarEl("call-avatar", peerName, peerPhoto);
+    const badge = $("callAvatarLetters"), av = createAvatarEl("call-avatar", getPeerLabel(peerPhone), getPeerPhoto(peerPhone));
     badge.replaceWith(av); av.id = "callAvatarLetters";
     $("remoteMediaHint").textContent = isOnlinePeer ? `${label} • Ringing...` : `${label} • Calling... (Offline)`;
-    $("callPeerLabel").textContent = `${peerName} • ${label}`;
+    $("callPeerLabel").textContent = `${getPeerLabel(peerPhone)} • ${label}`;
     $("callStateText").textContent = isOnlinePeer ? "Ringing..." : "Calling... (Offline)";
-    $("localVideo").srcObject = localStream;
-    $("localPipBox").classList.toggle("hidden", !withVideo);
+    $("localVideo").srcObject = localStream; $("localPipBox").classList.toggle("hidden", !withVideo);
     $("toggleCamBtn").classList.toggle("active", isCamOff); $("camLabel").textContent = isCamOff ? "Cam Off" : "Cam On";
     $("toggleMuteBtn").classList.remove("active"); $("muteLabel").textContent = "Mic On";
     $("toggleSpeakerBtn").classList.remove("active"); $("spkLabel").textContent = "Speaker";
     applyVideoSwapLayout(); $("callModal").classList.remove("hidden");
   }
-
   async function startCall(withVideo) {
-    if (!activePeer) return;
-    stopRingtone(); clearNoAnswerTimer(); cleanupCallUI();
-    const rid = roomIdFor(me.phone, activePeer); activeRoomId = rid;
-    watchCallRoomGlobal(rid);
-    const callDoc = doc(db, "calls", rid);
-    let isOnlinePeer = peerOnline;
-    try {
-      const stSnap = await getDoc(doc(db, "users", activePeer));
-      if (stSnap.exists() && stSnap.data().photoUrl) activePeerPhoto = stSnap.data().photoUrl;
-    } catch (_) {}
-    localStream = await requestCallMedia(withVideo, "user");
-    if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
+    if (!activePeer) return; stopRingtone(); clearNoAnswerTimer(); cleanupCallUI();
+    const rid = roomIdFor(me.phone, activePeer); activeRoomId = rid; watchCallRoomGlobal(rid); const callDoc = doc(db, "calls", rid);
+    try { const s = await getDoc(doc(db, "users", activePeer)); if (s.exists() && s.data().photoUrl) activePeerPhoto = s.data().photoUrl; } catch (_) {}
+    localStream = await requestCallMedia(withVideo, "user"); if (!localStream) return alert("Camera/Mic permission denied.");
     currentCallMeta = { rid, peerPhone: activePeer, withVideo, direction: "outgoing", connected: false, logged: false };
-    setupCallModalUI(activePeer, withVideo ? "Video Call" : "Audio Call", withVideo, isOnlinePeer);
-
-    if (!isOnlinePeer) {
-      startUnavailableTone();
-      noAnswerTimer = setTimeout(async () => {
-        if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return;
-        currentCallMeta.logged = true;
-        await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 });
-        cleanupCallUI();
-      }, NO_ANSWER_TIMEOUT_MS);
-      return;
-    }
-
-    startRingtone();
-    await clearCandidateSubcollections(callDoc);
-    attachPeerConnection(callDoc, withVideo, "callerCandidates");
+    setupCallModalUI(activePeer, withVideo ? "Video Call" : "Audio Call", withVideo, peerOnline);
+    if (!peerOnline) { startUnavailableTone(); noAnswerTimer = setTimeout(async () => { if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return; currentCallMeta.logged = true; await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 }); cleanupCallUI(); }, NO_ANSWER_TIMEOUT_MS); return; }
+    startRingtone(); await clearCandidateSubcollections(callDoc); attachPeerConnection(callDoc, withVideo, "callerCandidates");
     const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
     const callId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    await setDoc(callDoc, {
-      callId, caller: me.phone, callee: activePeer, withVideo,
-      offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling", updatedAt: serverTimestamp()
-    });
+    await setDoc(callDoc, { callId, caller: me.phone, callee: activePeer, withVideo, offer: { type: offer.type, sdp: offer.sdp }, answer: null, status: "calling", updatedAt: serverTimestamp() });
     listenRemoteCandidates(callDoc, "calleeCandidates");
-    noAnswerTimer = setTimeout(async () => {
-      if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return;
-      currentCallMeta.logged = true;
-      try { await setDoc(callDoc, { status: "ended" }, { merge: true }); } catch (_) {}
-      await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 });
-      cleanupCallUI();
-    }, NO_ANSWER_TIMEOUT_MS);
+    noAnswerTimer = setTimeout(async () => { if (!currentCallMeta || currentCallMeta.connected || currentCallMeta.logged) return; currentCallMeta.logged = true; try { await setDoc(callDoc, { status: "ended" }, { merge: true }); } catch (_) {} await recordCallLog({ rid, peerPhone: activePeer, withVideo, direction: "outgoing", status: "no_answer", durationSec: 0 }); cleanupCallUI(); }, NO_ANSWER_TIMEOUT_MS);
   }
-
   async function acceptPendingCall() {
-    if (!pendingIncomingCall) return;
-    stopRingtone(); clearNoAnswerTimer();
-    const { rid, data } = pendingIncomingCall;
-    if (data.callId) dismissedCallIds.add(data.callId);
+    if (!pendingIncomingCall) return; stopRingtone(); clearNoAnswerTimer();
+    const { rid, data } = pendingIncomingCall; if (data.callId) dismissedCallIds.add(data.callId);
     pendingIncomingCall = null; $("incomingBanner").classList.add("hidden");
     activeRoomId = rid; activePeer = data.caller; activePeerName = getPeerLabel(data.caller); activePeerPhoto = getPeerPhoto(data.caller);
-    const callDoc = doc(db, "calls", rid);
-    localStream = await requestCallMedia(!!data.withVideo, "user");
-    if (!localStream) return alert("Camera/Mic permission denied or in use by another app.");
+    const callDoc = doc(db, "calls", rid); localStream = await requestCallMedia(!!data.withVideo, "user"); if (!localStream) return alert("Camera/Mic permission denied.");
     currentCallMeta = { rid, peerPhone: data.caller, withVideo: !!data.withVideo, direction: "incoming", connected: true, logged: false };
     setupCallModalUI(data.caller, data.withVideo ? "Video Call" : "Audio Call", !!data.withVideo, true);
-    $("callStateText").textContent = "Connecting...";
     attachPeerConnection(callDoc, !!data.withVideo, "calleeCandidates");
-    await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
-    remoteDescSet = true; await flushPendingCandidates();
+    await pc.setRemoteDescription(new RTCSessionDescription(data.offer)); remoteDescSet = true; await flushPendingCandidates();
     const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
     await setDoc(callDoc, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" }, { merge: true });
     listenRemoteCandidates(callDoc, "callerCandidates");
   }
-
-  $("unlockMediaBtn").onclick = () => {
-    $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff;
-    $("remoteVideo").play().catch(() => {}); $("remoteAudio").play().catch(() => {});
-    refreshRemoteAvatarVisibility();
-  };
-
-  $("toggleMuteBtn").onclick = () => {
-    if (!localStream) return; isMuted = !isMuted;
-    localStream.getAudioTracks().forEach((t) => { t.enabled = !isMuted; });
-    $("toggleMuteBtn").classList.toggle("active", isMuted); $("muteLabel").textContent = isMuted ? "Muted" : "Mic On";
-  };
-
-  $("toggleCamBtn").onclick = () => {
-    if (!localStream) return; isCamOff = !isCamOff;
-    localStream.getVideoTracks().forEach((t) => { t.enabled = !isCamOff; });
-    $("toggleCamBtn").classList.toggle("active", isCamOff); $("camLabel").textContent = isCamOff ? "Cam Off" : "Cam On";
-  };
-
+  $("unlockMediaBtn").onclick = () => { $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff; $("remoteVideo").play().catch(() => {}); $("remoteAudio").play().catch(() => {}); refreshRemoteAvatarVisibility(); };
+  $("toggleMuteBtn").onclick = () => { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach((t) => { t.enabled = !isMuted; }); $("toggleMuteBtn").classList.toggle("active", isMuted); $("muteLabel").textContent = isMuted ? "Muted" : "Mic On"; };
+  $("toggleCamBtn").onclick = () => { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach((t) => { t.enabled = !isCamOff; }); $("toggleCamBtn").classList.toggle("active", isCamOff); $("camLabel").textContent = isCamOff ? "Cam Off" : "Cam On"; };
   $("switchCamBtn").onclick = async () => {
-    if (!pc || !localStream) return;
-    facingMode = facingMode === "user" ? "environment" : "user";
-    try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode }, audio: false });
-      const nextTrack = nextStream.getVideoTracks()[0];
-      const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
-      if (sender && nextTrack) await sender.replaceTrack(nextTrack);
-      localStream.getVideoTracks().forEach((t) => t.stop());
-      const oldTracks = [...localStream.getVideoTracks()];
-      oldTracks.forEach((t) => localStream.removeTrack(t));
-      if (nextTrack) localStream.addTrack(nextTrack);
-      $("localVideo").srcObject = localStream; applyVideoSwapLayout();
-    } catch (_) {}
+    if (!pc || !localStream) return; facingMode = facingMode === "user" ? "environment" : "user";
+    try { const nextStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 }, facingMode }, audio: false }); const nextTrack = nextStream.getVideoTracks()[0]; const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video"); if (sender && nextTrack) await sender.replaceTrack(nextTrack); localStream.getVideoTracks().forEach((t) => t.stop()); [...localStream.getVideoTracks()].forEach((t) => localStream.removeTrack(t)); if (nextTrack) localStream.addTrack(nextTrack); $("localVideo").srcObject = localStream; applyVideoSwapLayout(); } catch (_) {}
   };
-
-  $("toggleSpeakerBtn").onclick = () => {
-    isSpeakerOff = !isSpeakerOff;
-    $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff;
-    $("toggleSpeakerBtn").classList.toggle("active", isSpeakerOff); $("spkLabel").textContent = isSpeakerOff ? "Muted Out" : "Speaker";
-  };
-
+  $("toggleSpeakerBtn").onclick = () => { isSpeakerOff = !isSpeakerOff; $("remoteVideo").muted = isSpeakerOff; $("remoteAudio").muted = isSpeakerOff; $("toggleSpeakerBtn").classList.toggle("active", isSpeakerOff); $("spkLabel").textContent = isSpeakerOff ? "Muted Out" : "Speaker"; };
   $("acceptCallBtn").onclick = acceptPendingCall;
   $("declineCallBtn").onclick = async () => {
-    stopRingtone(); clearNoAnswerTimer();
-    const rid = pendingIncomingCall?.rid || activeRoomId, data = pendingIncomingCall?.data;
-    if (data?.callId) dismissedCallIds.add(data.callId);
-    pendingIncomingCall = null; $("incomingBanner").classList.add("hidden");
-    if (rid) {
-      try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {}
-      if (data?.caller) recordCallLog({ rid, peerPhone: data.caller, withVideo: !!data.withVideo, direction: "incoming", status: "declined", durationSec: 0 });
-    }
+    stopRingtone(); clearNoAnswerTimer(); const rid = pendingIncomingCall?.rid || activeRoomId, data = pendingIncomingCall?.data;
+    if (data?.callId) dismissedCallIds.add(data.callId); pendingIncomingCall = null; $("incomingBanner").classList.add("hidden");
+    if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} if (data?.caller) recordCallLog({ rid, peerPhone: data.caller, withVideo: !!data.withVideo, direction: "incoming", status: "declined", durationSec: 0 }); }
   };
-
   function cleanupCallUI() {
-    stopRingtone(); clearNoAnswerTimer(); stopCallTimer();
-    isSwapped = false; currentCallMeta = null;
-    if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; }
-    if (pc) { pc.close(); pc = null; }
+    stopRingtone(); clearNoAnswerTimer(); stopCallTimer(); isSwapped = false; currentCallMeta = null;
+    if (unsubCandidates) { unsubCandidates(); unsubCandidates = null; } if (pc) { pc.close(); pc = null; }
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
     remoteStream = null; remoteDescSet = false; pendingCandidates = [];
     $("remoteVideo").srcObject = null; $("localVideo").srcObject = null; $("remoteAudio").srcObject = null;
-    $("remoteAvatarBadge").classList.remove("hidden");
-    $("callStateText").textContent = "Connecting";
-    if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: waiting";
-    applyVideoSwapLayout(); $("callModal").classList.add("hidden");
+    $("remoteAvatarBadge").classList.remove("hidden"); $("callStateText").textContent = "Connecting";
+    if ($("iceDiagText")) $("iceDiagText").textContent = "ICE: waiting"; applyVideoSwapLayout(); $("callModal").classList.add("hidden");
   }
-
   $("audioCallBtn").onclick = () => startCall(false);
   $("videoCallBtn").onclick = () => startCall(true);
   $("hangupBtn").onclick = async () => {
-    const rid = activeRoomId || (me && activePeer ? roomIdFor(me.phone, activePeer) : null);
-    const meta = currentCallMeta, duration = callSeconds;
-    if (meta && !meta.logged) {
-      meta.logged = true;
-      await recordCallLog({
-        rid, peerPhone: meta.peerPhone, withVideo: meta.withVideo,
-        direction: meta.direction, status: meta.connected ? "answered" : "no_answer", durationSec: duration
-      });
-    }
-    cleanupCallUI();
-    if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
+    const rid = activeRoomId || (me && activePeer ? roomIdFor(me.phone, activePeer) : null), meta = currentCallMeta, duration = callSeconds;
+    if (meta && !meta.logged) { meta.logged = true; await recordCallLog({ rid, peerPhone: meta.peerPhone, withVideo: meta.withVideo, direction: meta.direction, status: meta.connected ? "answered" : "no_answer", durationSec: duration }); }
+    cleanupCallUI(); if (rid) { try { await setDoc(doc(db, "calls", rid), { status: "ended" }, { merge: true }); } catch (_) {} }
   };
 
   const params = new URLSearchParams(window.location.search);
   const initialScreen = me ? (params.get("screen") === "calls" ? "calls" : "home") : "auth";
-
   renderHeader();
-  if (me) {
-    startPresence(me.phone);
-    startCallHistoryListener();
-    showScreen(initialScreen);
-    if (initialScreen === "calls") {
-      startCallHistoryListener();
-    } else {
-      loadContacts();
-    }
-  } else {
-    showScreen("auth");
-  }
+  if (me) { startPresence(me.phone); startCallHistoryListener(); showScreen(initialScreen); if (initialScreen === "calls") startCallHistoryListener(); else loadContacts(); }
+  else showScreen("auth");
 </script>
 </body>
 </html>
