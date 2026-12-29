@@ -125,9 +125,11 @@
     .status.offline { color:var(--muted); }
 
     /* Hide injected Netlify floating badge / drawer overlays */
-    [class*="netlify-badge"], [id*="netlify-badge"], [class*="netlify-drawer"], [id*="netlify-drawer"], iframe[src*="netlify"] {
+    netlify-badge, netlify-drawer, [data-netlify-badge], [data-netlify-drawer],
+    [class*="netlify"], [id*="netlify"], iframe[src*="netlify"] {
       display:none !important;
       visibility:hidden !important;
+      opacity:0 !important;
       pointer-events:none !important;
     }
   </style>
@@ -321,20 +323,30 @@
   const db = getFirestore(app);
   const rtdb = getDatabase(app);
 
-  // Guard against outside floating "Powered by Netlify" badges
+  // Guard against outside floating "Powered by Netlify" badges & Shadow DOM drawers
   function hideExternalNetlifyBadge() {
-    document.querySelectorAll("body > div, body > iframe, body > a").forEach((el) => {
-      if (el.id === "appRoot" || el.classList.contains("modal-backdrop") || el.classList.contains("incoming-banner") || el.classList.contains("call-modal")) return;
-      const text = (el.textContent || "").toLowerCase();
-      const src = (el.getAttribute?.("src") || "").toLowerCase();
-      if (text.includes("powered by netlify") || src.includes("netlify")) {
+    const appRoot = document.getElementById("appRoot");
+    document.querySelectorAll("*").forEach((el) => {
+      if (!el || el === appRoot || appRoot?.contains(el)) return;
+      const tag = (el.tagName || "").toLowerCase();
+      const cls = String(el.className || "").toLowerCase();
+      const id = String(el.id || "").toLowerCase();
+      const style = window.getComputedStyle(el);
+      const isOverlay = style.position === "fixed" || style.position === "sticky";
+      const isNetlifyTag = tag.includes("netlify") || cls.includes("netlify") || id.includes("netlify");
+      if (isNetlifyTag || (isOverlay && (el.shadowRoot || (el.textContent || "").toLowerCase().includes("netlify")))) {
         el.style.setProperty("display", "none", "important");
         el.style.setProperty("pointer-events", "none", "important");
+        if (el.shadowRoot) {
+          el.shadowRoot.querySelectorAll("*").forEach((n) => {
+            if (n instanceof HTMLElement) n.style.setProperty("display", "none", "important");
+          });
+        }
       }
     });
   }
   hideExternalNetlifyBadge();
-  new MutationObserver(hideExternalNetlifyBadge).observe(document.body, { childList: true });
+  new MutationObserver(hideExternalNetlifyBadge).observe(document.documentElement, { childList: true, subtree: true });
 
   const normPhone = (p) => (p || "").replace(/\D/g, "");
   const roomIdFor = (a, b) => [normPhone(a), normPhone(b)].sort().join("_");
